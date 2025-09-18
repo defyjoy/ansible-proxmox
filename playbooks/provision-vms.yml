@@ -6,14 +6,24 @@
     - ../vault.yml
     - ../group_vars/all.yml
     - ../group_vars/proxmox.yml
-    - ../group_vars/rke2_masters.yml
-    - ../group_vars/rke2_workers.yml
 
   tasks:
 
     - name: Verify Proxmox connectivity
       debug:
         msg: "Connected to Proxmox at {{ proxmox_api_host }}:{{ proxmox_api_port }}"
+
+    - name: Load rke2_masters group vars
+      include_vars:
+        file: "{{ playbook_dir }}/../group_vars/rke2_masters.yml"
+        name: rke2_masters_vars
+      run_once: true
+
+    - name: Load rke2_workers group vars
+      include_vars:
+        file: "{{ playbook_dir }}/../group_vars/rke2_workers.yml"
+        name: rke2_workers_vars
+      run_once: true
 
     - name: Determine SSH public key path
       set_fact:
@@ -37,8 +47,8 @@
     - name: Gather VM configurations from group_vars
       set_fact:
         vm_configs:
-          masters: "{{ groups['rke2_masters'] | map('extract', hostvars) | selectattr('vm_configs', 'defined') | map(attribute='vm_configs') | list | flatten }}"
-          workers: "{{ groups['rke2_workers'] | map('extract', hostvars) | selectattr('vm_configs', 'defined') | map(attribute='vm_configs') | list | flatten }}"
+          masters: "{{ (rke2_masters_vars.vm_configs | default([])) | list }}"
+          workers: "{{ (rke2_workers_vars.vm_configs | default([])) | list }}"
 
     - name: Add VM resource configuration to master VMs
       set_fact:
@@ -52,17 +62,35 @@
           masters: "{{ vm_configs.masters }}"
           workers: "{{ vm_configs.workers | map('combine', {'memory': vm_memory, 'cores': vm_cores, 'disk_size': vm_disk_size}) | list }}"
 
+    - name: Dry-run plan summary (no changes will be made)
+      when: ansible_check_mode
+      run_once: true
+      debug:
+        msg: |
+          Would provision the following VMs on Proxmox {{ proxmox_node }}:
+          Masters:
+          {% for m in vm_configs.masters %}
+          - {{ m.name }} (VMID {{ m.vmid }}) IP {{ m.ip }} CPU {{ m.cores }} Mem {{ m.memory }} Disk {{ m.disk_size }}
+          {% endfor %}
+          Workers:
+          {% for w in vm_configs.workers %}
+          - {{ w.name }} (VMID {{ w.vmid }}) IP {{ w.ip }} CPU {{ w.cores }} Mem {{ w.memory }} Disk {{ w.disk_size }}
+          {% endfor %}
+          SSH public key: {{ ssh_pub_key_path_effective }}
+
     - name: Provision RKE2 Master VMs
       include_tasks: tasks/provision-vm.yml
       loop: "{{ vm_configs.masters }}"
       loop_control:
         loop_var: vm_config
+      when: not ansible_check_mode
 
     - name: Provision RKE2 Worker VMs
       include_tasks: tasks/provision-vm.yml
       loop: "{{ vm_configs.workers }}"
       loop_control:
         loop_var: vm_config
+      when: not ansible_check_mode
 
     - name: Wait for VMs to be ready
       wait_for_connection:
@@ -73,6 +101,7 @@
       loop: "{{ vm_configs.masters + vm_configs.workers }}"
       loop_control:
         loop_var: item
+      when: not ansible_check_mode
 
     - name: Display VM information
       debug:
@@ -91,3 +120,4 @@
           
           SSH Key: {{ ssh_private_key_path }}
           Next step: Run the RKE2 deployment playbook
+      when: not ansible_check_mode
