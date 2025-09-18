@@ -1,0 +1,150 @@
+version: '3'
+
+tasks:
+  default:
+    desc: Show available tasks
+    cmds:
+      - task --list
+
+  help:
+    desc: Show help for RKE2 Proxmox Deployment
+    cmds:
+      - |
+        echo "RKE2 Proxmox Deployment Commands"
+        echo "================================="
+        echo ""
+        echo "Setup Commands:"
+        echo "  task setup            # Run initial setup script"
+        echo "  task install          # Install Ansible dependencies"
+        echo ""
+        echo "Deployment Commands:"
+        echo "  task setup-template   # Setup Ubuntu Cloud-Init template"
+        echo "  task provision        # Provision VMs in Proxmox"
+        echo "  task deploy           # Deploy RKE2 cluster"
+        echo "  task deploy-cluster   # Deploy complete RKE2 cluster (template + provision + deploy)"
+        echo "  task full-deploy      # Provision VMs and deploy cluster"
+        echo ""
+        echo "Management Commands:"
+        echo "  task status           # Check cluster status"
+        echo "  task test             # Test cluster connectivity"
+        echo "  task backup           # Create etcd backup"
+        echo ""
+        echo "Cleanup Commands:"
+        echo "  task clean            # Run cleanup script"
+        echo "  task clean-cluster    # Clean RKE2 cluster only"
+        echo "  task clean-vms        # Clean VMs only"
+        echo ""
+        echo "Utility Commands:"
+        echo "  task vault-edit       # Edit Ansible vault"
+        echo "  task vault-view       # View Ansible vault"
+        echo "  task inventory        # Show inventory"
+        echo ""
+        echo "Development Commands:"
+        echo "  task lint             # Lint playbooks"
+        echo "  task check            # Syntax check playbooks"
+
+  setup:
+    desc: Run initial setup script
+    cmds:
+      - ./scripts/setup.sh
+
+  install:
+    desc: Install Ansible dependencies
+    cmds:
+      - ansible-galaxy collection install -r requirements.yml
+
+  setup-template:
+    desc: Setup Ubuntu Cloud-Init template
+    cmds:
+      - ansible-playbook -i inventory/hosts.yml playbooks/setup-cloud-init-template.yml --ask-vault-password
+
+  provision:
+    desc: Provision VMs in Proxmox
+    cmds:
+      - ansible-playbook -i inventory/hosts.yml playbooks/provision-vms.yml --ask-vault-password
+
+  deploy-cluster:
+    desc: Deploy complete RKE2 cluster (template + provision + deploy)
+    cmds:
+      - ansible-playbook -i inventory/hosts.yml playbooks/deploy-rke2-cluster.yml --ask-vault-password
+
+  deploy:
+    desc: Deploy RKE2 cluster
+    cmds:
+      - ansible-playbook -i inventory/hosts.yml playbooks/deploy-rke2.yml --ask-vault-pass
+
+  full-deploy:
+    desc: Provision VMs and deploy cluster
+    deps: [provision, deploy]
+    cmds:
+      - echo "Full deployment completed!"
+
+  status:
+    desc: Check cluster status
+    cmds:
+      - ansible rke2_masters -i inventory/hosts.yml -m shell -a "kubectl get nodes" --ask-vault-pass
+
+  test:
+    desc: Test cluster connectivity
+    cmds:
+      - ansible rke2_masters -i inventory/hosts.yml -m shell -a "kubectl get pods --all-namespaces" --ask-vault-pass
+
+  backup:
+    desc: Create etcd backup
+    cmds:
+      - ansible rke2_masters -i inventory/hosts.yml -m shell -a "sudo rke2 etcd-snapshot save --name backup-$(date +%Y%m%d-%H%M%S)" --ask-vault-pass
+
+  clean:
+    desc: Run cleanup script
+    cmds:
+      - ./scripts/cleanup.sh
+
+  clean-cluster:
+    desc: Clean RKE2 cluster only
+    cmds:
+      - ansible rke2_cluster -i inventory/hosts.yml -m systemd -a "name=rke2-server state=stopped enabled=no" --ask-vault-pass || true
+      - ansible rke2_cluster -i inventory/hosts.yml -m systemd -a "name=rke2-agent state=stopped enabled=no" --ask-vault-pass || true
+      - ansible rke2_cluster -i inventory/hosts.yml -m shell -a "rm -rf /var/lib/rancher/rke2 /etc/rancher/rke2 /usr/local/bin/rke2 /usr/local/bin/kubectl" --ask-vault-pass || true
+
+  clean-vms:
+    desc: Clean VMs only
+    cmds:
+      - ansible proxmox -i inventory/hosts.yml -m proxmox_kvm -a "vmid=100 state=absent" --ask-vault-pass || true
+      - ansible proxmox -i inventory/hosts.yml -m proxmox_kvm -a "vmid=101 state=absent" --ask-vault-pass || true
+      - ansible proxmox -i inventory/hosts.yml -m proxmox_kvm -a "vmid=102 state=absent" --ask-vault-pass || true
+      - ansible proxmox -i inventory/hosts.yml -m proxmox_kvm -a "vmid=110 state=absent" --ask-vault-pass || true
+      - ansible proxmox -i inventory/hosts.yml -m proxmox_kvm -a "vmid=111 state=absent" --ask-vault-pass || true
+      - ansible proxmox -i inventory/hosts.yml -m proxmox_kvm -a "vmid=112 state=absent" --ask-vault-pass || true
+
+  vault-edit:
+    desc: Edit Ansible vault
+    cmds:
+      - ansible-vault edit vault.yml
+
+  vault-view:
+    desc: View Ansible vault
+    cmds:
+      - ansible-vault view vault.yml
+
+  inventory:
+    desc: Show inventory
+    cmds:
+      - ansible-inventory -i inventory/hosts.yml --list
+
+  lint:
+    desc: Lint Ansible playbooks
+    cmds:
+      - ansible-lint playbooks/
+
+  check:
+    desc: Syntax check Ansible playbooks
+    cmds:
+      - ansible-playbook -i inventory/hosts.yml playbooks/provision-vms.yml --syntax-check
+      - ansible-playbook -i inventory/hosts.yml playbooks/deploy-rke2.yml --syntax-check
+
+  docs:
+    desc: Show documentation hint
+    cmds:
+      - echo "See README.md for detailed documentation"
+
+
