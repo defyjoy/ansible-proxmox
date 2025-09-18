@@ -1,0 +1,37 @@
+#cloud-config
+users:
+  - name: ubuntu
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    shell: /bin/bash
+    ssh_authorized_keys:
+      - {{ ssh_public_key_content }}
+
+package_update: true
+package_upgrade: true
+
+packages:
+  - curl
+  - wget
+  - vim
+  - htop
+  - net-tools
+  - openssh-server
+
+write_files:
+  - path: /etc/hostname
+    content: {{ vm_config.name }}
+    permissions: '0644'
+  - path: /etc/hosts
+    content: |
+      127.0.0.1 localhost
+      {{ vm_config.ip }} {{ vm_config.name }}.{{ cluster_domain | default('rke2.local') }}
+    permissions: '0644'
+
+runcmd:
+  - hostnamectl set-hostname {{ vm_config.name }}
+  - systemctl enable ssh
+  - systemctl start ssh
+  - ufw allow ssh
+  - ufw --force enable
+
+final_message: "RKE2 VM {{ vm_config.name }} is ready!"

@@ -1,0 +1,68 @@
+---
+- name: Deploy RKE2 Cluster
+  hosts: rke2_cluster
+  gather_facts: true
+  serial: 1
+  vars_files:
+    - ../vault.yml
+  vars:
+    rke2_first_master: "{{ groups['rke2_masters'][0] }}"
+    rke2_server_url: "https://{{ hostvars[rke2_first_master]['ansible_default_ipv4']['address'] }}:6443"
+
+  pre_tasks:
+    - name: Generate RKE2 token if not provided
+      set_fact:
+        rke2_token: "{{ vault_rke2_token | default(omit) }}"
+      when: vault_rke2_token is defined
+
+    - name: Generate random RKE2 token
+      set_fact:
+        rke2_token: "{{ lookup('password', '/dev/null length=64 chars=ascii_letters,digits') }}"
+      when: vault_rke2_token is not defined
+
+    - name: Display RKE2 token
+      debug:
+        msg: "RKE2 Token: {{ rke2_token }}"
+      run_once: true
+
+  tasks:
+    - name: Include system preparation tasks
+      include_tasks: tasks/prepare-system.yml
+
+    - name: Install RKE2 on master nodes
+      include_tasks: tasks/install-rke2-master.yml
+      when: node_type == "master"
+
+    - name: Install RKE2 on worker nodes
+      include_tasks: tasks/install-rke2-worker.yml
+      when: node_type == "worker"
+
+    - name: Configure kubectl on master nodes
+      include_tasks: tasks/configure-kubectl.yml
+      when: node_type == "master"
+
+    - name: Install additional components
+      include_tasks: tasks/install-addons.yml
+      when: node_type == "master" and inventory_hostname == rke2_first_master
+
+    - name: Verify cluster status
+      include_tasks: tasks/verify-cluster.yml
+      when: node_type == "master" and inventory_hostname == rke2_first_master
+
+  post_tasks:
+    - name: Display cluster information
+      debug:
+        msg: |
+          RKE2 Cluster Deployment Complete!
+          
+          Cluster Information:
+          - First Master: {{ rke2_first_master }}
+          - API Server: {{ rke2_server_url }}
+          - Token: {{ rke2_token }}
+          
+          To access the cluster:
+          1. SSH to {{ rke2_first_master }}: ssh -i ~/.ssh/rke2_key ubuntu@{{ hostvars[rke2_first_master]['ansible_default_ipv4']['address'] }}
+          2. Copy kubeconfig: sudo cp /etc/rancher/rke2/rke2.yaml ~/.kube/config
+          3. Update server URL: sed -i 's/127.0.0.1/{{ hostvars[rke2_first_master]['ansible_default_ipv4']['address'] }}/g' ~/.kube/config
+          4. Test cluster: kubectl get nodes
+      when: node_type == "master" and inventory_hostname == rke2_first_master

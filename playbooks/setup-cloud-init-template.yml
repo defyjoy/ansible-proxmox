@@ -1,0 +1,117 @@
+---
+- name: Setup Ubuntu Cloud-Init Template for RKE2
+  hosts: proxmox
+  gather_facts: false
+  vars_files:
+    - ../vault.yml
+  vars:
+    template_vmid: 9000
+    template_name: "ubuntu-22.04-rke2-template"
+    ubuntu_iso_url: "https://cloud-images.ubuntu.com/releases/22.04/release/ubuntu-22.04-server-cloudimg-amd64.img"
+    ubuntu_iso_name: "ubuntu-22.04-server-cloudimg-amd64.img"
+    
+  tasks:
+    - name: Check if template already exists
+      proxmox_kvm:
+        api_host: "{{ proxmox_api_host }}"
+        api_user: "{{ proxmox_api_user }}"
+        api_password: "{{ vault_proxmox_password }}"
+        validate_certs: "{{ proxmox_validate_certs }}"
+        node: "{{ proxmox_node }}"
+        vmid: "{{ template_vmid }}"
+        state: current
+      register: template_exists
+      ignore_errors: true
+
+    - name: Download Ubuntu Cloud Image if template doesn't exist
+      get_url:
+        url: "{{ ubuntu_iso_url }}"
+        dest: "/var/lib/vz/template/iso/{{ ubuntu_iso_name }}"
+        mode: '0644'
+        timeout: 300
+      when: template_exists is failed
+      delegate_to: "{{ inventory_hostname }}"
+
+    - name: Create Ubuntu Cloud-Init Template
+      block:
+        - name: Create VM for template
+          proxmox_kvm:
+            api_host: "{{ proxmox_api_host }}"
+            api_user: "{{ proxmox_api_user }}"
+            api_password: "{{ vault_proxmox_password }}"
+            validate_certs: "{{ proxmox_validate_certs }}"
+            node: "{{ proxmox_node }}"
+            vmid: "{{ template_vmid }}"
+            name: "{{ template_name }}"
+            state: present
+            memory: 2048
+            cores: 2
+            storage: "{{ proxmox_storage }}:32"
+            net: "{{ proxmox_network_bridge }},model=virtio"
+            ide: "local:iso/{{ ubuntu_iso_name }},media=cdrom"
+            boot: "order=ide0;net0"
+            bootdisk: "scsi0"
+            scsi: "{{ proxmox_storage }}:32,format=qcow2"
+            scsihw: "virtio-scsi-pci"
+            agent: "1"
+            hotplug: "disk,network,usb,memory,cpu"
+            onboot: "0"
+            timeout: 300
+
+        - name: Start template VM for initial setup
+          proxmox_kvm:
+            api_host: "{{ proxmox_api_host }}"
+            api_user: "{{ proxmox_api_user }}"
+            api_password: "{{ vault_proxmox_password }}"
+            validate_certs: "{{ proxmox_validate_certs }}"
+            node: "{{ proxmox_node }}"
+            vmid: "{{ template_vmid }}"
+            state: started
+            timeout: 60
+
+        - name: Wait for template VM to boot
+          wait_for:
+            port: 22
+            host: "{{ ansible_host }}"
+            delay: 30
+            timeout: 300
+          delegate_to: localhost
+          ignore_errors: true
+
+        - name: Stop template VM
+          proxmox_kvm:
+            api_host: "{{ proxmox_api_host }}"
+            api_user: "{{ proxmox_api_user }}"
+            api_password: "{{ vault_proxmox_password }}"
+            validate_certs: "{{ proxmox_validate_certs }}"
+            node: "{{ proxmox_node }}"
+            vmid: "{{ template_vmid }}"
+            state: stopped
+            timeout: 60
+
+        - name: Configure cloud-init settings
+          proxmox_kvm:
+            api_host: "{{ proxmox_api_host }}"
+            api_user: "{{ proxmox_api_user }}"
+            api_password: "{{ vault_proxmox_password }}"
+            validate_certs: "{{ proxmox_validate_certs }}"
+            node: "{{ proxmox_node }}"
+            vmid: "{{ template_vmid }}"
+            state: present
+            ciuser: ubuntu
+            cipassword: "{{ vault_ubuntu_password | default('ubuntu') }}"
+            sshkeys: "{{ ssh_public_key_content }}"
+            searchdomain: "{{ cluster_domain | default('rke2.local') }}"
+            nameservers: "8.8.8.8 8.8.4.4"
+            ipconfig: "ip=dhcp"
+            timeout: 60
+
+        - name: Convert to template
+          command: qm template {{ template_vmid }}
+          delegate_to: "{{ inventory_hostname }}"
+
+      when: template_exists is failed
+
+    - name: Display template status
+      debug:
+        msg: "Ubuntu Cloud-Init template (VMID {{ template_vmid }}) is ready for RKE2 deployment"

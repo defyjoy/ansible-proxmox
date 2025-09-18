@@ -1,0 +1,54 @@
+---
+- name: Create kubectl completion script
+  shell: kubectl completion bash > /etc/bash_completion.d/kubectl
+  environment:
+    KUBECONFIG: /etc/rancher/rke2/rke2.yaml
+
+- name: Create kubectl alias
+  lineinfile:
+    path: "{{ ansible_env.HOME }}/.bashrc"
+    line: 'alias k=kubectl'
+    create: true
+
+- name: Create kubectl alias for root
+  lineinfile:
+    path: /root/.bashrc
+    line: 'alias k=kubectl'
+    create: true
+
+- name: Install helm
+  shell: |
+    curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+  args:
+    creates: /usr/local/bin/helm
+
+- name: Create helm completion script
+  shell: helm completion bash > /etc/bash_completion.d/helm
+
+- name: Add helm repositories
+  shell: |
+    helm repo add stable https://charts.helm.sh/stable
+    helm repo add bitnami https://charts.bitnami.com/bitnami
+    helm repo add jetstack https://charts.jetstack.io
+    helm repo update
+  environment:
+    KUBECONFIG: /etc/rancher/rke2/rke2.yaml
+  ignore_errors: true
+
+- name: Create kubeconfig backup
+  copy:
+    src: /etc/rancher/rke2/rke2.yaml
+    dest: /etc/rancher/rke2/rke2.yaml.backup
+    remote_src: true
+    mode: '0600'
+
+- name: Display kubectl version
+  shell: kubectl version --client
+  environment:
+    KUBECONFIG: /etc/rancher/rke2/rke2.yaml
+  register: kubectl_version
+
+- name: Show kubectl version
+  debug:
+    msg: "{{ kubectl_version.stdout_lines }}"
+

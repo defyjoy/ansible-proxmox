@@ -1,0 +1,69 @@
+---
+# Global variables for RKE2 cluster deployment
+
+# Proxmox Configuration
+proxmox_api_host: "192.168.68.65"
+proxmox_api_port: 8006
+proxmox_api_user: "root@pam"
+proxmox_validate_certs: false
+proxmox_storage: "local-lvm"
+proxmox_network_bridge: "vmbr0"
+proxmox_template: "1000"
+
+# VM Configuration
+vm_memory: 4096
+vm_cores: 2
+vm_disk_size: "32G"
+vm_disk_format: "qcow2"
+vm_network_gateway: "192.168.68.1"
+vm_network_dns: "8.8.8.8"
+
+# RKE2 Configuration
+rke2_version: "v1.28.5+rke2r1"
+rke2_cluster_cidr: "10.42.0.0/16"
+rke2_service_cidr: "10.43.0.0/16"
+rke2_cluster_dns: "10.43.0.10"
+rke2_disable_components: "rke2-ingress-nginx"
+
+# Security Configuration
+rke2_selinux: false
+rke2_audit_policy: false
+rke2_encrypt_secrets: true
+
+# Network Configuration
+cluster_domain: "rke2.local"
+api_server_port: 6443
+
+# Container Runtime Configuration
+container_runtime: "containerd"
+containerd_version: "1.7.6"
+
+# System Configuration
+timezone: "UTC"
+ntp_servers:
+  - "pool.ntp.org"
+  - "time.google.com"
+
+# Firewall Configuration
+firewall_enabled: true
+firewall_allow_ports:
+  - "22/tcp"      # SSH
+  - "80/tcp"      # HTTP
+  - "443/tcp"     # HTTPS
+  - "6443/tcp"    # Kubernetes API
+  - "2379-2380/tcp"  # etcd
+  - "10250/tcp"   # Kubelet
+  - "10251/tcp"   # kube-scheduler
+  - "10252/tcp"   # kube-controller-manager
+  - "10255/tcp"   # Read-only Kubelet
+  - "30000-32767/tcp"  # NodePort services
+
+# Monitoring Configuration
+monitoring_enabled: true
+prometheus_enabled: true
+grafana_enabled: true
+
+# Logging Configuration
+logging_enabled: true
+log_level: "info"
+log_retention_days: 30

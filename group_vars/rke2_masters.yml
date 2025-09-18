@@ -1,0 +1,57 @@
+---
+# RKE2 Master nodes specific configuration
+
+# Master node resources
+vm_memory: 4096
+vm_cores: 2
+vm_disk_size: "32G"
+
+# RKE2 Master specific settings
+rke2_node_type: "master"
+rke2_node_role: "control-plane"
+rke2_cluster_init: true
+rke2_server_args:
+  - "--cluster-cidr={{ rke2_cluster_cidr }}"
+  - "--service-cidr={{ rke2_service_cidr }}"
+  - "--cluster-dns={{ rke2_cluster_dns }}"
+  - "--disable={{ rke2_disable_components }}"
+  - "--kube-apiserver-arg=audit-log-maxage=30"
+  - "--kube-apiserver-arg=audit-log-maxbackup=3"
+  - "--kube-apiserver-arg=audit-log-maxsize=100"
+  - "--kube-apiserver-arg=audit-log-path=/var/log/audit.log"
+
+# etcd configuration
+etcd_data_dir: "/var/lib/rancher/rke2/server/db/etcd"
+etcd_backup_enabled: true
+etcd_backup_schedule: "0 2 * * *"  # Daily at 2 AM
+etcd_backup_retention: 7
+
+# High Availability configuration
+ha_enabled: true
+load_balancer_enabled: true
+load_balancer_ip: "192.168.68.99"
+load_balancer_port: 6443
+
+# Security policies
+pod_security_standards: "restricted"
+admission_plugins:
+  - "NodeRestriction"
+  - "PodSecurity"
+  - "ServiceAccount"
+
+# Network policies
+network_policy_enabled: true
+calico_enabled: true
+
+# VM Configuration for Masters
+vm_configs:
+  - name: "rke2-master-01"
+    vmid: 100
+    ip: "192.168.68.100"
+  - name: "rke2-master-02"
+    vmid: 101
+    ip: "192.168.68.101"
+  - name: "rke2-master-03"
+    vmid: 102
+    ip: "192.168.68.102"
+

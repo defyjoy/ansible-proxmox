@@ -1,0 +1,73 @@
+---
+# RKE2 Worker nodes specific configuration
+
+# Worker node resources
+vm_memory: 4096
+vm_cores: 2
+vm_disk_size: "32G"
+
+# RKE2 Worker specific settings
+rke2_node_type: "worker"
+rke2_node_role: "worker"
+rke2_agent_args:
+  - "--node-name={{ inventory_hostname }}"
+  - "--node-ip={{ ansible_default_ipv4.address }}"
+
+# Container runtime configuration
+container_runtime: "containerd"
+containerd_config:
+  version: 2
+  plugins:
+    "io.containerd.grpc.v1.cri":
+      sandbox_image: "rancher/mirrored-pause:3.9"
+      stream_server_address: "127.0.0.1"
+      stream_server_port: "10010"
+      enable_selinux: false
+      selinux_category_range: 1024
+      snapshotter: "overlayfs"
+      default_runtime_name: "runc"
+      cni:
+        bin_dir: "/opt/cni/bin"
+        conf_dir: "/etc/cni/net.d"
+        max_conf_num: 1
+        conf_template: ""
+      registry:
+        mirrors:
+          docker.io:
+            - "https://registry-1.docker.io"
+          quay.io:
+            - "https://quay.io"
+        configs: {}
+        auths: {}
+        headers: {}
+
+# Storage configuration
+storage_enabled: true
+local_path_provisioner_enabled: true
+nfs_provisioner_enabled: false
+
+# Node labels and taints
+node_labels:
+  - "node-role.kubernetes.io/worker=true"
+  - "kubernetes.io/arch=amd64"
+  - "kubernetes.io/os=linux"
+
+# Resource limits
+kubelet_args:
+  - "--max-pods=110"
+  - "--kube-reserved=cpu=200m,memory=512Mi"
+  - "--system-reserved=cpu=200m,memory=512Mi"
+  - "--eviction-hard=memory.available<100Mi,nodefs.available<10%"
+
+# VM Configuration for Workers
+vm_configs:
+  - name: "rke2-worker-01"
+    vmid: 110
+    ip: "192.168.68.110"
+  - name: "rke2-worker-02"
+    vmid: 111
+    ip: "192.168.68.111"
+  - name: "rke2-worker-03"
+    vmid: 112
+    ip: "192.168.68.112"
+

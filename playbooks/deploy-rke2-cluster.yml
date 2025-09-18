@@ -1,0 +1,40 @@
+---
+- name: Deploy Complete RKE2 Cluster with Cloud-Init
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - vault.yml
+  tasks:
+    - name: Setup Ubuntu Cloud-Init Template
+      import_playbook: setup-cloud-init-template.yml
+      tags: template
+
+    - name: Provision RKE2 VMs
+      import_playbook: provision-vms.yml
+      tags: provision
+
+    - name: Deploy RKE2 Cluster
+      import_playbook: deploy-rke2.yml
+      tags: rke2
+
+    - name: Display cluster information4
+      debug:
+        msg: |
+          RKE2 Cluster Deployment Complete!
+          
+          Master Nodes:
+          - rke2-master-01: 192.168.68.100
+          - rke2-master-02: 192.168.68.101  
+          - rke2-master-03: 192.168.68.102
+          
+          Worker Nodes:
+          - rke2-worker-01: 192.168.68.110
+          - rke2-worker-02: 192.168.68.111
+          - rke2-worker-03: 192.168.68.112
+          
+          Load Balancer: 192.168.68.90
+          
+          Access the cluster with:
+          export KUBECONFIG=/etc/rancher/rke2/rke2.yaml
+          kubectl get nodes
+

@@ -1,0 +1,168 @@
+---
+- name: Update system packages
+  apt:
+    update_cache: true
+    upgrade: dist
+    autoremove: true
+    autoclean: true
+
+- name: Install required packages
+  apt:
+    name:
+      - curl
+      - wget
+      - gnupg2
+      - software-properties-common
+      - apt-transport-https
+      - ca-certificates
+      - lsb-release
+      - htop
+      - vim
+      - net-tools
+      - jq
+      - unzip
+    state: present
+
+- name: Configure timezone
+  timezone:
+    name: "{{ timezone }}"
+
+- name: Configure NTP
+  blockinfile:
+    path: /etc/systemd/timesyncd.conf
+    block: |
+      [Time]
+      NTP={{ ntp_servers | join(' ') }}
+      FallbackNTP=0.pool.ntp.org 1.pool.ntp.org 2.pool.ntp.org 3.pool.ntp.org
+    create: true
+
+- name: Enable and start systemd-timesyncd
+  systemd:
+    name: systemd-timesyncd
+    enabled: true
+    state: started
+
+- name: Configure kernel parameters for Kubernetes
+  sysctl:
+    name: "{{ item.name }}"
+    value: "{{ item.value }}"
+    state: present
+    reload: true
+  loop:
+    - { name: 'net.bridge.bridge-nf-call-iptables', value: '1' }
+    - { name: 'net.bridge.bridge-nf-call-ip6tables', value: '1' }
+    - { name: 'net.ipv4.ip_forward', value: '1' }
+    - { name: 'vm.swappiness', value: '1' }
+    - { name: 'vm.overcommit_memory', value: '1' }
+    - { name: 'kernel.panic', value: '10' }
+    - { name: 'kernel.panic_on_oops', value: '1' }
+
+- name: Load required kernel modules
+  modprobe:
+    name: "{{ item }}"
+  loop:
+    - br_netfilter
+    - overlay
+
+- name: Make kernel modules persistent
+  lineinfile:
+    path: /etc/modules-load.d/k8s.conf
+    line: "{{ item }}"
+    create: true
+  loop:
+    - br_netfilter
+    - overlay
+
+- name: Disable swap
+  shell: |
+    swapoff -a
+    sed -i '/ swap / s/^\(.*\)$/#\1/g' /etc/fstab
+  ignore_errors: true
+
+- name: Configure firewall
+  block:
+    - name: Install ufw
+      apt:
+        name: ufw
+        state: present
+
+    - name: Reset ufw to defaults
+      ufw:
+        state: reset
+
+    - name: Set default policies
+      ufw:
+        direction: "{{ item.direction }}"
+        policy: "{{ item.policy }}"
+      loop:
+        - { direction: 'incoming', policy: 'deny' }
+        - { direction: 'outgoing', policy: 'allow' }
+
+    - name: Allow SSH
+      ufw:
+        rule: allow
+        port: '22'
+        proto: tcp
+
+    - name: Allow Kubernetes API server
+      ufw:
+        rule: allow
+        port: '6443'
+        proto: tcp
+
+    - name: Allow etcd server client API
+      ufw:
+        rule: allow
+        port: '2379-2380'
+        proto: tcp
+
+    - name: Allow Kubelet API
+      ufw:
+        rule: allow
+        port: '10250'
+        proto: tcp
+
+    - name: Allow kube-scheduler
+      ufw:
+        rule: allow
+        port: '10251'
+        proto: tcp
+
+    - name: Allow kube-controller-manager
+      ufw:
+        rule: allow
+        port: '10252'
+        proto: tcp
+
+    - name: Allow NodePort services
+      ufw:
+        rule: allow
+        port: '30000:32767'
+        proto: tcp
+
+    - name: Enable ufw
+      ufw:
+        state: enabled
+  when: firewall_enabled | default(true)
+
+- name: Create RKE2 directories
+  file:
+    path: "{{ item }}"
+    state: directory
+    mode: '0755'
+  loop:
+    - /etc/rancher/rke2
+    - /var/lib/rancher/rke2
+    - /opt/cni/bin
+    - /etc/cni/net.d
+
+- name: Set hostname
+  hostname:
+    name: "{{ inventory_hostname }}"
+
+- name: Update /etc/hosts
+  lineinfile:
+    path: /etc/hosts
+    line: "{{ ansible_default_ipv4.address }} {{ inventory_hostname }} {{ inventory_hostname }}.{{ cluster_domain }}"
+    state: present
+

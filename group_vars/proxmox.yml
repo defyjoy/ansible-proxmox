@@ -1,0 +1,6 @@
+---
+# Proxmox group specific configuration
+
+# SSH Configuration for VM provisioning
+ssh_public_key_path: "/Users/jroychowdhury/.ssh/proxmox.pub"
+ssh_private_key_path: "~/.ssh/proxmox"

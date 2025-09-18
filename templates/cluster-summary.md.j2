@@ -1,0 +1,63 @@
+# RKE2 Cluster Deployment Summary
+
+## Cluster Information
+- **Deployment Date**: {{ ansible_date_time.iso8601 }}
+- **RKE2 Version**: {{ rke2_version }}
+- **Cluster Domain**: {{ cluster_domain }}
+
+## Network Configuration
+- **Cluster CIDR**: {{ rke2_cluster_cidr }}
+- **Service CIDR**: {{ rke2_service_cidr }}
+- **Cluster DNS**: {{ rke2_cluster_dns }}
+- **Load Balancer IP**: {{ load_balancer_ip | default('192.168.68.99') }}
+
+## Master Nodes
+{% for master in groups['rke2_masters'] %}
+- **{{ master }}**: {{ hostvars[master]['ansible_default_ipv4']['address'] }}
+{% endfor %}
+
+## Worker Nodes
+{% for worker in groups['rke2_workers'] %}
+- **{{ worker }}**: {{ hostvars[worker]['ansible_default_ipv4']['address'] }}
+{% endfor %}
+
+## Access Information
+- **API Server**: https://{{ hostvars[groups['rke2_masters'][0]]['ansible_default_ipv4']['address'] }}:6443
+- **SSH Key**: ~/.ssh/rke2_key
+- **Kubeconfig**: /etc/rancher/rke2/rke2.yaml
+
+## Installed Components
+- **CNI**: Calico
+- **Load Balancer**: MetalLB
+- **Ingress**: NGINX Ingress Controller
+- **Certificate Manager**: cert-manager
+{% if monitoring_enabled | default(true) %}
+- **Monitoring**: Prometheus + Grafana
+{% endif %}
+
+## Quick Commands
+```bash
+# Access the cluster
+ssh -i ~/.ssh/rke2_key ubuntu@{{ hostvars[groups['rke2_masters'][0]]['ansible_default_ipv4']['address'] }}
+
+# Copy kubeconfig
+sudo cp /etc/rancher/rke2/rke2.yaml ~/.kube/config
+sudo chown ubuntu:ubuntu ~/.kube/config
+
+# Update server URL
+sed -i 's/127.0.0.1/{{ hostvars[groups['rke2_masters'][0]]['ansible_default_ipv4']['address'] }}/g' ~/.kube/config
+
+# Test cluster
+kubectl get nodes
+kubectl get pods --all-namespaces
+```
+
+## Next Steps
+1. Configure your local kubectl to access the cluster
+2. Deploy your applications
+3. Set up monitoring and logging as needed
+4. Configure backup strategies for etcd
+5. Set up cluster autoscaling if required
+
+
+

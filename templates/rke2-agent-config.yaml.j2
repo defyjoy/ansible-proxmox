@@ -1,0 +1,40 @@
+# RKE2 Agent Configuration
+token: {{ rke2_token }}
+server: https://{{ hostvars[groups['rke2_masters'][0]]['ansible_default_ipv4']['address'] }}:6443
+
+# Node Configuration
+node-name: {{ inventory_hostname }}
+node-ip: {{ ansible_default_ipv4.address }}
+
+# Logging Configuration
+log: {{ log_level | default('info') }}
+
+# Data Directory
+data-dir: /var/lib/rancher/rke2
+
+# CNI Configuration
+cni: calico
+
+# Container Runtime Configuration
+container-runtime-endpoint: unix:///run/containerd/containerd.sock
+
+# Kubelet Configuration
+kubelet-arg:
+  - "max-pods=110"
+  - "kube-reserved=cpu=200m,memory=512Mi"
+  - "system-reserved=cpu=200m,memory=512Mi"
+  - "eviction-hard=memory.available<100Mi,nodefs.available<10%"
+
+# Node Labels
+node-label:
+  - "node-role.kubernetes.io/worker=true"
+  - "kubernetes.io/arch=amd64"
+  - "kubernetes.io/os=linux"
+  - "node-type=worker"
+
+# Node Taints (uncomment if needed)
+# node-taint:
+#   - "node-role.kubernetes.io/worker=true:NoSchedule"
+
+
+

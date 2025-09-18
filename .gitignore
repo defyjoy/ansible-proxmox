@@ -1,0 +1,65 @@
+# Ansible
+*.retry
+.vault_pass
+ansible.cfg.bak
+
+# SSH Keys
+*.pem
+*.key
+!*.pub
+
+# Logs
+*.log
+logs/
+
+# Temporary files
+*.tmp
+*.temp
+.DS_Store
+Thumbs.db
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# Backup files
+*.bak
+*.backup
+*.old
+
+# Local configuration
+local.yml
+local_vars.yml
+secrets.yml
+
+# Terraform (if used)
+*.tfstate
+*.tfstate.*
+.terraform/
+.terraform.lock.hcl
+
+# Kubernetes
+kubeconfig
+.kube/
+
+# Cluster specific
+cluster-summary.md
+metallb-ippool.yaml
+
+
+

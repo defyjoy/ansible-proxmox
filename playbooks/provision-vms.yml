@@ -1,0 +1,93 @@
+---
+- name: Provision RKE2 VMs in Proxmox
+  hosts: proxmox
+  gather_facts: true
+  vars_files:
+    - ../vault.yml
+    - ../group_vars/all.yml
+    - ../group_vars/proxmox.yml
+    - ../group_vars/rke2_masters.yml
+    - ../group_vars/rke2_workers.yml
+
+  tasks:
+
+    - name: Verify Proxmox connectivity
+      debug:
+        msg: "Connected to Proxmox at {{ proxmox_api_host }}:{{ proxmox_api_port }}"
+
+    - name: Determine SSH public key path
+      set_fact:
+        ssh_pub_key_path_effective: >-
+          {{ hostvars[inventory_hostname].ssh_public_key_path
+             | default(hostvars[groups['proxmox'][0]].ssh_public_key_path
+             | default(ssh_public_key_path | default(omit))) }}
+      run_once: true
+
+    - name: Fail if SSH public key path is not set
+      fail:
+        msg: "ssh_public_key_path is not defined in group_vars/proxmox.yml or accessible vars."
+      when: ssh_pub_key_path_effective is not defined
+      run_once: true
+
+    - name: Load SSH public key from controller
+      set_fact:
+        ssh_public_key_content: "{{ lookup('file', ssh_pub_key_path_effective) | trim }}"
+      run_once: true
+
+    - name: Gather VM configurations from group_vars
+      set_fact:
+        vm_configs:
+          masters: "{{ groups['rke2_masters'] | map('extract', hostvars) | selectattr('vm_configs', 'defined') | map(attribute='vm_configs') | list | flatten }}"
+          workers: "{{ groups['rke2_workers'] | map('extract', hostvars) | selectattr('vm_configs', 'defined') | map(attribute='vm_configs') | list | flatten }}"
+
+    - name: Add VM resource configuration to master VMs
+      set_fact:
+        vm_configs:
+          masters: "{{ vm_configs.masters | map('combine', {'memory': vm_memory, 'cores': vm_cores, 'disk_size': vm_disk_size}) | list }}"
+          workers: "{{ vm_configs.workers }}"
+
+    - name: Add VM resource configuration to worker VMs
+      set_fact:
+        vm_configs:
+          masters: "{{ vm_configs.masters }}"
+          workers: "{{ vm_configs.workers | map('combine', {'memory': vm_memory, 'cores': vm_cores, 'disk_size': vm_disk_size}) | list }}"
+
+    - name: Provision RKE2 Master VMs
+      include_tasks: tasks/provision-vm.yml
+      loop: "{{ vm_configs.masters }}"
+      loop_control:
+        loop_var: vm_config
+
+    - name: Provision RKE2 Worker VMs
+      include_tasks: tasks/provision-vm.yml
+      loop: "{{ vm_configs.workers }}"
+      loop_control:
+        loop_var: vm_config
+
+    - name: Wait for VMs to be ready
+      wait_for_connection:
+        host: "{{ item.ip }}"
+        port: 22
+        delay: 30
+        timeout: 300
+      loop: "{{ vm_configs.masters + vm_configs.workers }}"
+      loop_control:
+        loop_var: item
+
+    - name: Display VM information
+      debug:
+        msg: |
+          RKE2 Cluster VMs have been provisioned:
+          
+          Masters:
+          {% for master in vm_configs.masters %}
+          - {{ master.name }}: {{ master.ip }} (VMID: {{ master.vmid }})
+          {% endfor %}
+          
+          Workers:
+          {% for worker in vm_configs.workers %}
+          - {{ worker.name }}: {{ worker.ip }} (VMID: {{ worker.vmid }})
+          {% endfor %}
+          
+          SSH Key: {{ ssh_private_key_path }}
+          Next step: Run the RKE2 deployment playbook
