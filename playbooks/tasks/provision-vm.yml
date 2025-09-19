@@ -46,13 +46,17 @@
   when: vm_exists is defined and not vm_exists.failed
 
 - name: Clone VM {{ vm_config.name }}
-  command: qm clone {{ proxmox_template }} {{ vm_config.vmid }} --name {{ vm_config.name }}
+  command: qm clone {{ proxmox_template }} {{ vm_config.vmid }} --name {{ vm_config.name }} --full 1
   register: clone_result
   ignore_errors: true
 
 - name: Wait for clone to complete
   wait_for:
     timeout: 60
+  when: clone_result.rc == 0
+
+- name: Set static IP for {{ vm_config.name }} on cloned VM
+  command: qm set {{ vm_config.vmid }} --ipconfig0 ip={{ vm_config.ip }}/24,gw={{ vm_network_gateway }}
   when: clone_result.rc == 0
 
 - name: Create cloud-init user data for {{ vm_config.name }}
@@ -121,7 +125,7 @@
     sshkeys: "{{ ssh_public_key_content }}"
     searchdomains: "{{ cluster_domain | default('rke2.local') }}"
     nameservers: "8.8.8.8 8.8.4.4"
-    ipconfig: "ip={{ vm_config.ip }}/20,gw=192.168.68.1"
+    ipconfig: "ip={{ vm_config.ip }}/24,gw={{ vm_network_gateway }}"
     timeout: 60
   when: clone_result.rc == 0
 
@@ -140,9 +144,23 @@
   wait_for:
     host: "{{ vm_config.ip }}"
     port: 22
-    delay: 30
-    timeout: 300
+    delay: 10
+    connect_timeout: 5
+    sleep: 5
+    timeout: 900
     state: started
+  delegate_to: localhost
+
+
+# - name: Wait for SSH
+#   wait_for_connection:
+#     sleep: 5
+#     timeout: 600
+#   vars:
+#     ansible_host: "{{ vm_config.ip }}"
+#     ansible_user: "{{ vm_config.user | default('proxmox') }}"
+#     ansible_ssh_private_key_file: "{{ ssh_public_key_path }}"
+#     ansible_ssh_common_args: "-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
 
 - name: Display VM {{ vm_config.name }} information
   debug:
