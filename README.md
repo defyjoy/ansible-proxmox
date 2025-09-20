@@ -47,6 +47,9 @@ pip install ansible
 
 # Install required collections
 ansible-galaxy collection install -r requirements.yml
+
+# (Optional) Install Task runner for convenient commands
+brew install go-task/tap/go-task  # macOS
 ```
 
 ### 3. Configure Secrets
@@ -66,6 +69,12 @@ ansible-playbook -i inventory/hosts.yml playbooks/provision-vms.yml --ask-vault-
 
 # Deploy RKE2 cluster
 ansible-playbook -i inventory/hosts.yml playbooks/deploy-rke2.yml --ask-vault-pass
+```
+
+Or using Task (if installed):
+```bash
+task provision
+task deploy
 ```
 
 ### 5. Access the Cluster
@@ -195,6 +204,12 @@ ansible-playbook -i inventory/hosts.yml playbooks/deploy-rke2.yml --ask-vault-pa
 ansible-playbook -i inventory/hosts.yml playbooks/deploy-rke2.yml --limit rke2_workers --ask-vault-pass
 ```
 
+### Destroy Cluster
+```bash
+# Destroys all master/worker VMs defined in group_vars
+ansible-playbook -i inventory/hosts.yml playbooks/destroy-cluster.yml --ask-vault-pass
+```
+
 ## Troubleshooting
 
 ### Common Issues
@@ -215,6 +230,12 @@ ansible rke2_cluster -i inventory/hosts.yml -m shell -a "cat /proc/sys/net/bridg
 
 # Verify network connectivity
 ansible rke2_cluster -i inventory/hosts.yml -m shell -a "ping -c 3 8.8.8.8"
+```
+
+#### Dry-run / Check Mode
+Proxmox KVM operations do not support `--check`. This repo’s provisioning playbook skips VM changes in check mode and prints a plan. To simulate a run:
+```bash
+ansible-playbook playbooks/provision-vms.yml --ask-vault-pass --check
 ```
 
 #### Cluster Not Ready

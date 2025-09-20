@@ -1,0 +1,66 @@
+---
+- name: Destroy all RKE2 cluster VMs on Proxmox
+  hosts: proxmox
+  gather_facts: false
+  vars_files:
+    - ../vault.yml
+    - ../group_vars/all.yml
+    - ../group_vars/proxmox.yml
+    - ../group_vars/rke2_masters.yml
+    - ../group_vars/rke2_workers.yml
+
+  tasks:
+    - name: Load rke2_masters group vars
+      include_vars:
+        file: "{{ playbook_dir }}/../group_vars/rke2_masters.yml"
+        name: rke2_masters_vars
+      run_once: true
+
+    - name: Load rke2_workers group vars
+      include_vars:
+        file: "{{ playbook_dir }}/../group_vars/rke2_workers.yml"
+        name: rke2_workers_vars
+      run_once: true
+
+    - name: Build list of VM configs
+      set_fact:
+        all_vm_configs: "{{ (rke2_masters_vars.vm_configs | default([])) + (rke2_workers_vars.vm_configs | default([])) }}"
+      run_once: true
+
+    - name: Stop VMs if running
+      proxmox_kvm:
+        api_host: "{{ proxmox_api_host }}"
+        api_user: "{{ proxmox_api_user }}"
+        api_password: "{{ vault_proxmox_password }}"
+        validate_certs: "{{ proxmox_validate_certs }}"
+        node: "{{ proxmox_node }}"
+        vmid: "{{ item.vmid }}"
+        state: stopped
+        force: true
+        timeout: 60
+      loop: "{{ all_vm_configs }}"
+      loop_control:
+        label: "{{ item.name }} ({{ item.vmid }})"
+      ignore_errors: true
+
+    - name: Delete VMs
+      proxmox_kvm:
+        api_host: "{{ proxmox_api_host }}"
+        api_user: "{{ proxmox_api_user }}"
+        api_password: "{{ vault_proxmox_password }}"
+        validate_certs: "{{ proxmox_validate_certs }}"
+        node: "{{ proxmox_node }}"
+        vmid: "{{ item.vmid }}"
+        state: absent
+        timeout: 120
+      loop: "{{ all_vm_configs }}"
+      loop_control:
+        label: "{{ item.name }} ({{ item.vmid }})"
+      register: deletion_results
+
+    - name: Show deletion results
+      debug:
+        var: deletion_results.results | map(attribute='item') | list
+      run_once: true
+
+
