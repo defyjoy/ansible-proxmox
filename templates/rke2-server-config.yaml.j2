@@ -1,5 +1,7 @@
 # RKE2 Server Configuration
-token: {{ rke2_token }}
+{% if inventory_hostname != rke2_first_master %}
+token: {{ hostvars['localhost'].rke2_join_token }}
+{% endif %}
 cluster-cidr: {{ rke2_cluster_cidr }}
 service-cidr: {{ rke2_service_cidr }}
 cluster-dns: {{ rke2_cluster_dns }}

@@ -6,26 +6,58 @@
     - ../vault.yml
     - ../group_vars/all.yml
     - ../group_vars/proxmox.yml
-    - ../group_vars/rke2_masters.yml
-    - ../group_vars/rke2_workers.yml
 
   tasks:
-    - name: Load rke2_masters group vars
-      include_vars:
-        file: "{{ playbook_dir }}/../group_vars/rke2_masters.yml"
-        name: rke2_masters_vars
-      run_once: true
-
-    - name: Load rke2_workers group vars
-      include_vars:
-        file: "{{ playbook_dir }}/../group_vars/rke2_workers.yml"
-        name: rke2_workers_vars
-      run_once: true
-
-    - name: Build list of VM configs
+    - name: Load VM config files (masters/workers)
       set_fact:
-        all_vm_configs: "{{ (rke2_masters_vars.vm_configs | default([])) + (rke2_workers_vars.vm_configs | default([])) }}"
+        rke2_masters_vars: "{{ lookup('file', playbook_dir + '/../group_vars/rke2_masters.yml') | from_yaml }}"
+        rke2_workers_vars: "{{ lookup('file', playbook_dir + '/../group_vars/rke2_workers.yml') | from_yaml }}"
       run_once: true
+
+    # - name: Build list of VM configs
+    #   set_fact:
+    #     all_vm_configs: "{{ (rke2_masters_vars.vm_configs | default([])) + (rke2_workers_vars.vm_configs | default([])) }}"
+    #   run_once: true
+
+
+    # This section loads the VM configuration variables for both master and worker nodes
+    # from their respective group_vars files. By including these files and assigning their
+    # contents to separate variable namespaces (rke2_masters_vars and rke2_workers_vars),
+    # we ensure that all VM definitions—regardless of their presence in the current inventory—
+    # are available for subsequent destruction tasks. This approach allows the playbook to
+    # target every VM defined in group_vars/rke2_masters.yml and group_vars/rke2_workers.yml,
+    # providing a comprehensive and inventory-independent cluster teardown.
+
+    - name: Gather VM configurations from group_vars
+      set_fact:
+        vm_configs:
+          masters: "{{ (rke2_masters_vars.vm_configs | default([])) | list }}"
+          workers: "{{ (rke2_workers_vars.vm_configs | default([])) | list }}"
+
+    # Gather all VM configs from both masters and workers for destruction.
+    # This ensures that every VM defined in group_vars/rke2_masters.yml and group_vars/rke2_workers.yml
+    # will be targeted for deletion, regardless of their group membership.
+    - name: Build list of VM configs from both groups
+      set_fact:
+        all_vm_configs: "{{ vm_configs.masters + vm_configs.workers }}"
+      run_once: true
+
+    # The following section gathers all VM configurations from both master and worker group variables,
+    # combining them into a single list (all_vm_configs) to ensure that every VM defined in
+    # group_vars/rke2_masters.yml and group_vars/rke2_workers.yml is targeted for destruction.
+    # This approach guarantees that even VMs not present in the current inventory but defined in group_vars
+    # will be deleted from Proxmox.
+
+    - debug:
+        var: all_vm_configs
+      run_once: true
+
+
+    # This section stops each VM in the all_vm_configs list. The proxmox_kvm module is used to stop
+    # the VM by its VMID. The force parameter is set to true to ensure the VM is stopped even if
+    # it is locked or in use. The timeout parameter is set to 60 seconds to wait for the VM to stop.
+    # The loop_control label is set to the VM name and VMID for better visibility in the output.
+    # The ignore_errors parameter is set to true to ignore any errors that occur while stopping the VMs.
 
     - name: Stop VMs if running
       proxmox_kvm:

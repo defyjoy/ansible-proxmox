@@ -13,19 +13,17 @@
     rke2_server_url: "https://{{ hostvars[rke2_first_master]['ansible_default_ipv4']['address'] }}:6443"
 
   pre_tasks:
-    - name: Generate RKE2 token if not provided
-      set_fact:
-        rke2_token: "{{ vault_rke2_token | default(omit) }}"
-      when: vault_rke2_token is defined
+    - name: Capture join token from first master (if exists)
+      slurp:
+        src: /var/lib/rancher/rke2/server/token
+      register: rke2_token_file
+      delegate_to: "{{ rke2_first_master }}"
+      run_once: true
+      ignore_errors: true
 
-    - name: Generate random RKE2 token
+    - name: Set join token fact if file present
       set_fact:
-        rke2_token: "{{ lookup('password', '/dev/null length=64 chars=ascii_letters,digits') }}"
-      when: vault_rke2_token is not defined
-
-    - name: Display RKE2 token
-      debug:
-        msg: "RKE2 Token: {{ rke2_token }}"
+        rke2_join_token: "{{ (rke2_token_file.content | b64decode | trim) if (rke2_token_file is defined and rke2_token_file.content is defined) else omit }}"
       run_once: true
 
   tasks:
