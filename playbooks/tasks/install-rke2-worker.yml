@@ -1,4 +1,8 @@
 ---
+- name: Debug RKE2 token status for worker
+  debug:
+    msg: "RKE2 token for {{ inventory_hostname }}: {{ 'SET' if rke2_token else 'MISSING' }} ({{ rke2_token[:10] if rke2_token else 'N/A' }}...)"
+
 - name: Download RKE2 installation script
   get_url:
     url: "https://get.rke2.io"

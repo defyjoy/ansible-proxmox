@@ -18,6 +18,9 @@ vm_disk_format: "qcow2"
 vm_network_gateway: "192.168.68.1"
 vm_network_dns: "8.8.8.8"
 
+# VM Recreation Configuration
+recreate_vms: false  # Set to true to destroy and recreate existing VMs
+
 # RKE2 Configuration
 rke2_version: "v1.34.1+rke2r1"
 rke2_cluster_cidr: "10.42.0.0/16"

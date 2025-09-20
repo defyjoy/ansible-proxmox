@@ -1,4 +1,86 @@
 ---
+- name: Destroy existing VMs if recreate is enabled
+  hosts: proxmox
+  gather_facts: false
+  vars_files:
+    - ../vault.yml
+    - ../group_vars/all.yml
+    - ../group_vars/proxmox.yml
+  tasks:
+    - name: Check if VM recreation is enabled
+      debug:
+        msg: "VM recreation is {{ 'ENABLED' if recreate_vms else 'DISABLED' }}"
+      run_once: true
+
+    - name: Load VM config files (masters/workers)
+      set_fact:
+        rke2_masters_vars: "{{ lookup('file', playbook_dir + '/../group_vars/rke2_masters.yml') | from_yaml }}"
+        rke2_workers_vars: "{{ lookup('file', playbook_dir + '/../group_vars/rke2_workers.yml') | from_yaml }}"
+      run_once: true
+      when: recreate_vms
+
+    - name: Gather VM configurations from group_vars
+      set_fact:
+        vm_configs:
+          masters: "{{ (rke2_masters_vars.vm_configs | default([])) | list }}"
+          workers: "{{ (rke2_workers_vars.vm_configs | default([])) | list }}"
+      run_once: true
+      when: recreate_vms
+
+    - name: Build list of VM configs from both groups
+      set_fact:
+        all_vm_configs: "{{ vm_configs.masters + vm_configs.workers }}"
+      run_once: true
+      when: recreate_vms
+
+    - name: Stop VMs if running (recreation mode)
+      proxmox_kvm:
+        api_host: "{{ proxmox_api_host }}"
+        api_user: "{{ proxmox_api_user }}"
+        api_password: "{{ vault_proxmox_password }}"
+        validate_certs: "{{ proxmox_validate_certs }}"
+        node: "{{ proxmox_node }}"
+        vmid: "{{ item.vmid }}"
+        state: stopped
+        force: true
+        timeout: 60
+      loop: "{{ all_vm_configs }}"
+      loop_control:
+        label: "{{ item.name }} ({{ item.vmid }})"
+      ignore_errors: true
+      when: recreate_vms
+
+    - name: Delete VMs (recreation mode)
+      proxmox_kvm:
+        api_host: "{{ proxmox_api_host }}"
+        api_user: "{{ proxmox_api_user }}"
+        api_password: "{{ vault_proxmox_password }}"
+        validate_certs: "{{ proxmox_validate_certs }}"
+        node: "{{ proxmox_node }}"
+        vmid: "{{ item.vmid }}"
+        state: absent
+        timeout: 120
+      loop: "{{ all_vm_configs }}"
+      loop_control:
+        label: "{{ item.name }} ({{ item.vmid }})"
+      register: deletion_results
+      when: recreate_vms
+
+    - name: Show deletion results
+      debug:
+        msg: |
+          VMs destroyed for recreation:
+          {% for result in deletion_results.results %}
+          - {{ result.item.name }} ({{ result.item.vmid }}): {{ 'SUCCESS' if result.changed else 'SKIPPED' }}
+          {% endfor %}
+      run_once: true
+      when: recreate_vms
+
+    - name: Wait for VMs to be fully destroyed
+      pause:
+        seconds: 30
+      when: recreate_vms
+
 - name: Provision RKE2 VMs in Proxmox (plan and queue)
   hosts: proxmox
   gather_facts: true
@@ -130,3 +212,127 @@
         proxmox_api_user: "{{ hostvars[groups['proxmox'][0]].proxmox_api_user }}"
         proxmox_validate_certs: "{{ hostvars[groups['proxmox'][0]].proxmox_validate_certs }}"
         proxmox_api_password: "{{ hostvars[groups['proxmox'][0]].proxmox_api_password }}"
+
+
+- name: Gather actual VM information and print summary
+  hosts: rke2_cluster
+  gather_facts: true
+  vars_files:
+    - ../vault.yml
+    - ../group_vars/all.yml
+  tasks:
+    - name: Wait for VMs to be ready
+      wait_for_connection:
+        timeout: 300
+        delay: 10
+
+    - name: Gather system facts from VMs
+      setup:
+      when: ansible_facts is defined
+
+    - name: Get actual hostname from VM
+      command: hostname
+      register: actual_hostname
+      changed_when: false
+
+    - name: Get actual IP address from VM
+      shell: hostname -I | awk '{print $1}'
+      register: actual_ip
+      changed_when: false
+
+    - name: Get VM memory information
+      command: free -h
+      register: memory_info
+      changed_when: false
+
+    - name: Get CPU information
+      command: nproc
+      register: cpu_count
+      changed_when: false
+
+    - name: Get disk information
+      command: df -h /
+      register: disk_info
+      changed_when: false
+
+    - name: Set facts for VM information
+      set_fact:
+        vm_actual_info:
+          hostname: "{{ actual_hostname.stdout | trim }}"
+          ip: "{{ actual_ip.stdout | trim }}"
+          memory: "{{ memory_info.stdout_lines[1].split()[1] if memory_info.stdout_lines|length > 1 else 'N/A' }}"
+          cpu_count: "{{ cpu_count.stdout | trim }}"
+          disk_usage: "{{ disk_info.stdout_lines[1].split()[4] if disk_info.stdout_lines|length > 1 else 'N/A' }}"
+          node_type: "{{ 'master' if inventory_hostname in groups['rke2_masters'] else 'worker' }}"
+
+    - name: Print individual VM information
+      debug:
+        msg: |
+          ==========================================
+          {{ vm_actual_info.node_type | upper }} NODE: {{ vm_actual_info.hostname }}
+          ==========================================
+          Hostname: {{ vm_actual_info.hostname }}
+          IP Address: {{ vm_actual_info.ip }}
+          Node Type: {{ vm_actual_info.node_type }}
+          Memory: {{ vm_actual_info.memory }}
+          CPU Cores: {{ vm_actual_info.cpu_count }}
+          Disk Usage: {{ vm_actual_info.disk_usage }}
+          ==========================================
+
+- name: Print comprehensive cluster summary
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - ../vault.yml
+    - ../group_vars/all.yml
+  tasks:
+    - name: Collect all VM information
+      set_fact:
+        all_vm_info: "{{ groups['rke2_cluster'] | map('extract', hostvars, 'vm_actual_info') | list }}"
+
+    - name: Print final cluster summary
+      debug:
+        msg: |
+          ===========================================
+          RKE2 CLUSTER PROVISIONING COMPLETE
+          ===========================================
+          
+          RECREATION STATUS: {{ 'VMs were DESTROYED and RECREATED' if recreate_vms else 'VMs were created/updated normally' }}
+          
+          ACTUAL VM INFORMATION (Gathered from VMs):
+          
+          MASTER NODES (Control Plane):
+          {% for vm in all_vm_info %}
+          {% if vm.node_type == 'master' %}
+          - Hostname: {{ vm.hostname }}
+            IP Address: {{ vm.ip }}
+            Memory: {{ vm.memory }}
+            CPU Cores: {{ vm.cpu_count }}
+            Disk Usage: {{ vm.disk_usage }}
+          {% endif %}
+          {% endfor %}
+          
+          WORKER NODES:
+          {% for vm in all_vm_info %}
+          {% if vm.node_type == 'worker' %}
+          - Hostname: {{ vm.hostname }}
+            IP Address: {{ vm.ip }}
+            Memory: {{ vm.memory }}
+            CPU Cores: {{ vm.cpu_count }}
+            Disk Usage: {{ vm.disk_usage }}
+          {% endif %}
+          {% endfor %}
+          
+          CLUSTER ENDPOINTS:
+          {% for vm in all_vm_info %}
+          {% if vm.node_type == 'master' %}
+          - {{ vm.hostname }}: https://{{ vm.ip }}:{{ api_server_port }}
+          {% endif %}
+          {% endfor %}
+          
+          NEXT STEPS:
+          1. Verify all VMs are accessible via SSH
+          2. Run the RKE2 deployment playbook
+          3. Configure kubectl with cluster endpoint
+          
+          ===========================================

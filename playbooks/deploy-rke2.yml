@@ -13,14 +13,46 @@
     rke2_server_url: "https://{{ hostvars[rke2_first_master]['ansible_default_ipv4']['address'] }}:6443"
 
   pre_tasks:
-    - name: Generate or load a single cluster token (once)
-      set_fact:
-        rke2_token_generated: "{{ vault_rke2_token | default(lookup('password', '/dev/null length=64 chars=ascii_letters,digits')) }}"
+    - name: Debug all vault variables
+      debug:
+        msg: |
+          Vault Debug Information:
+          - vault_rke2_token defined: {{ vault_rke2_token is defined }}
+          - vault_rke2_token value: {{ vault_rke2_token | default('NOT_SET') }}
+          - vault_proxmox_password defined: {{ vault_proxmox_password is defined }}
+          - All vault variables: {{ vars.keys() | select('match', '^vault_') | list }}
       run_once: true
 
-    - name: Propagate token to all hosts
+    - name: Check vault file loading
+      debug:
+        msg: |
+          Vault File Status:
+          - Vault file loaded: {{ vault_rke2_token is defined }}
+          - Token length: {{ vault_rke2_token | length if vault_rke2_token is defined else 'N/A' }}
+          - Token type: {{ vault_rke2_token | type_debug if vault_rke2_token is defined else 'N/A' }}
+      run_once: true
+
+    - name: Set RKE2 token from vault
       set_fact:
-        rke2_token: "{{ hostvars[play_hosts[0]].rke2_token_generated }}"
+        rke2_token: "{{ vault_rke2_token }}"
+      when: vault_rke2_token is defined
+
+    - name: Verify RKE2 token is available
+      fail:
+        msg: |
+          RKE2 token is missing! 
+          
+          Troubleshooting steps:
+          1. Check if vault.yml contains vault_rke2_token
+          2. Verify vault password is correct
+          3. Run: ansible-vault view vault.yml --ask-vault-pass
+          4. Run the fix script: ./scripts/fix-vault-token.sh
+          
+          Current status:
+          - vault_rke2_token defined: {{ vault_rke2_token is defined }}
+          - vault_rke2_token value: {{ vault_rke2_token | default('NOT_SET') }}
+      when: rke2_token is not defined or rke2_token == ""
+      run_once: true
 
   tasks:
     - name: Include system preparation tasks
@@ -28,6 +60,23 @@
 
     - name: Install RKE2 on master nodes
       include_tasks: tasks/install-rke2-master.yml
+      when: node_type == "master"
+
+    - name: Verify RKE2 API server is responding
+      uri:
+        url: "https://{{ ansible_default_ipv4.address }}:6443/healthz"
+        method: GET
+        validate_certs: false
+        timeout: 30
+      register: api_server_check
+      retries: 12
+      delay: 10
+      until: api_server_check.status == 200
+      when: node_type == "master"
+
+    - name: Display API server status
+      debug:
+        msg: "RKE2 API Server on {{ inventory_hostname }} is {{ 'READY' if api_server_check.status == 200 else 'NOT READY' }}"
       when: node_type == "master"
 
     - name: Capture join token from first master (wait until available)
