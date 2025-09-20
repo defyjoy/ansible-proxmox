@@ -238,6 +238,37 @@ Proxmox KVM operations do not support `--check`. This repo’s provisioning play
 ansible-playbook playbooks/provision-vms.yml --ask-vault-pass --check
 ```
 
+## Ansible Vault Quick Reference
+
+```bash
+# Create a new vault file
+ansible-vault create vault.yml
+
+# Edit existing vault
+ansible-vault edit vault.yml
+
+# View (read-only)
+ansible-vault view vault.yml
+
+# Change vault password
+ansible-vault rekey vault.yml
+
+# Encrypt / Decrypt any file
+ansible-vault encrypt path/to/file.yml
+ansible-vault decrypt path/to/file.yml
+
+# Encrypt a single variable (paste result into vars)
+ansible-vault encrypt_string 'super-secret' --name 'my_secret_var'
+
+# Use a password file (avoid interactive prompt)
+echo "your-password" > .vault-pass && chmod 600 .vault-pass
+ansible-vault edit vault.yml --vault-password-file .vault-pass
+
+# Run playbooks with vault
+ansible-playbook playbooks/provision-vms.yml --ask-vault-password
+ansible-playbook playbooks/deploy-rke2.yml --vault-password-file .vault-pass
+```
+
 #### Cluster Not Ready
 ```bash
 # Check RKE2 service status

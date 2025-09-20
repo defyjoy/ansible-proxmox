@@ -1,5 +1,5 @@
 ---
-- name: Provision RKE2 VMs in Proxmox
+- name: Provision RKE2 VMs in Proxmox (plan and queue)
   hosts: proxmox
   gather_facts: true
   vars_files:
@@ -8,7 +8,6 @@
     - ../group_vars/proxmox.yml
 
   tasks:
-
     - name: Verify Proxmox connectivity
       debug:
         msg: "Connected to Proxmox at {{ proxmox_api_host }}:{{ proxmox_api_port }}"
@@ -44,84 +43,90 @@
         ssh_public_key_content: "{{ lookup('file', ssh_pub_key_path_effective) | trim }}"
       run_once: true
 
-    - name: Gather VM configurations from group_vars
+    - name: Build VM configurations from group_vars
       set_fact:
         vm_configs:
-          masters: "{{ (rke2_masters_vars.vm_configs | default([])) | list }}"
-          workers: "{{ (rke2_workers_vars.vm_configs | default([])) | list }}"
+          masters: "{{ (rke2_masters_vars.vm_configs | default([])) | map('combine', {'memory': vm_memory, 'cores': vm_cores, 'disk_size': vm_disk_size}) | list }}"
+          workers: "{{ (rke2_workers_vars.vm_configs | default([])) | map('combine', {'memory': vm_memory, 'cores': vm_cores, 'disk_size': vm_disk_size}) | list }}"
 
-    - name: Add VM resource configuration to master VMs
-      set_fact:
-        vm_configs:
-          masters: "{{ vm_configs.masters | map('combine', {'memory': vm_memory, 'cores': vm_cores, 'disk_size': vm_disk_size}) | list }}"
-          workers: "{{ vm_configs.workers }}"
-
-    - name: Add VM resource configuration to worker VMs
-      set_fact:
-        vm_configs:
-          masters: "{{ vm_configs.masters }}"
-          workers: "{{ vm_configs.workers | map('combine', {'memory': vm_memory, 'cores': vm_cores, 'disk_size': vm_disk_size}) | list }}"
-
-    - name: Dry-run plan summary (no changes will be made)
-      when: ansible_check_mode
-      run_once: true
-      debug:
-        msg: |
-          Would provision the following VMs on Proxmox {{ proxmox_node }}:
-          Masters:
-          {% for m in vm_configs.masters %}
-          - {{ m.name }} (VMID {{ m.vmid }}) IP {{ m.ip }} CPU {{ m.cores }} Mem {{ m.memory }} Disk {{ m.disk_size }}
-          {% endfor %}
-          Workers:
-          {% for w in vm_configs.workers %}
-          - {{ w.name }} (VMID {{ w.vmid }}) IP {{ w.ip }} CPU {{ w.cores }} Mem {{ w.memory }} Disk {{ w.disk_size }}
-          {% endfor %}
-          SSH public key: {{ ssh_pub_key_path_effective }}
-
-    - name: Provision RKE2 Master VMs
-      include_tasks: tasks/provision-vm.yml
+    - name: Queue master VMs as dynamic hosts (parallel group)
+      add_host:
+        name: "{{ item.name }}"
+        groups: masters_to_provision
+        vm_config: "{{ item }}"
+        ssh_public_key_content: "{{ ssh_public_key_content }}"
       loop: "{{ vm_configs.masters }}"
       loop_control:
-        loop_var: vm_config
-      when: not ansible_check_mode
+        label: "{{ item.name }}"
 
-    - name: Provision RKE2 Worker VMs
-      include_tasks: tasks/provision-vm.yml
+    - name: Queue worker VMs as dynamic hosts (parallel group)
+      add_host:
+        name: "{{ item.name }}"
+        groups: workers_to_provision
+        vm_config: "{{ item }}"
+        ssh_public_key_content: "{{ ssh_public_key_content }}"
       loop: "{{ vm_configs.workers }}"
       loop_control:
-        loop_var: vm_config
-      when: not ansible_check_mode
+        label: "{{ item.name }}"
 
-    - name: Wait for VMs to be reachable on SSH
-      wait_for:
-        host: "{{ item.ip }}"
-        port: 22
-        state: started
-        delay: 10
-        connect_timeout: 5
-        sleep: 5
-        timeout: 600
-      delegate_to: localhost
-      loop: "{{ vm_configs.masters + vm_configs.workers }}"
-      loop_control:
-        loop_var: item
-      when: not ansible_check_mode
-
-    - name: Display VM information
+    - name: Plan summary
       debug:
         msg: |
-          RKE2 Cluster VMs have been provisioned:
-          
-          Masters:
-          {% for master in vm_configs.masters %}
-          - {{ master.name }}: {{ master.ip }} (VMID: {{ master.vmid }})
-          {% endfor %}
-          
-          Workers:
-          {% for worker in vm_configs.workers %}
-          - {{ worker.name }}: {{ worker.ip }} (VMID: {{ worker.vmid }})
-          {% endfor %}
-          
-          SSH Key: {{ ssh_private_key_path }}
-          Next step: Run the RKE2 deployment playbook
-      when: not ansible_check_mode
+          Masters queued: {{ vm_configs.masters | map(attribute='name') | list }}
+          Workers queued: {{ vm_configs.workers | map(attribute='name') | list }}
+      run_once: true
+
+    - name: Print all VM IPs (masters and workers)
+      debug:
+        msg: |
+          Master IPs: {{ vm_configs.masters | map(attribute='ip') | list }}
+          Worker IPs: {{ vm_configs.workers | map(attribute='ip') | list }}
+      run_once: true
+
+    - meta: end_play
+
+
+- name: Provision masters in parallel
+  hosts: masters_to_provision
+  gather_facts: false
+  strategy: free
+  vars_files:
+    - ../vault.yml
+    - ../group_vars/all.yml
+    - ../group_vars/proxmox.yml
+  tasks:
+    - name: Provision master VM on Proxmox
+      include_tasks:
+        file: tasks/provision-vm.yml
+        apply:
+          delegate_to: "{{ groups['proxmox'][0] }}"
+      vars:
+        vm_config: "{{ hostvars[inventory_hostname].vm_config }}"
+        proxmox_node: "{{ hostvars[groups['proxmox'][0]].proxmox_node }}"
+        proxmox_api_host: "{{ hostvars[groups['proxmox'][0]].proxmox_api_host }}"
+        proxmox_api_user: "{{ hostvars[groups['proxmox'][0]].proxmox_api_user }}"
+        proxmox_validate_certs: "{{ hostvars[groups['proxmox'][0]].proxmox_validate_certs }}"
+        proxmox_api_password: "{{ hostvars[groups['proxmox'][0]].proxmox_api_password }}"
+
+
+- name: Provision workers in parallel (after masters)
+  hosts: workers_to_provision
+  gather_facts: false
+  strategy: free
+  vars_files:
+    - ../vault.yml
+    - ../group_vars/all.yml
+    - ../group_vars/proxmox.yml
+  tasks:
+    - name: Provision worker VM on Proxmox
+      include_tasks:
+        file: tasks/provision-vm.yml
+        apply:
+          delegate_to: "{{ groups['proxmox'][0] }}"
+      vars:
+        vm_config: "{{ hostvars[inventory_hostname].vm_config }}"
+        proxmox_node: "{{ hostvars[groups['proxmox'][0]].proxmox_node }}"
+        proxmox_api_host: "{{ hostvars[groups['proxmox'][0]].proxmox_api_host }}"
+        proxmox_api_user: "{{ hostvars[groups['proxmox'][0]].proxmox_api_user }}"
+        proxmox_validate_certs: "{{ hostvars[groups['proxmox'][0]].proxmox_validate_certs }}"
+        proxmox_api_password: "{{ hostvars[groups['proxmox'][0]].proxmox_api_password }}"
