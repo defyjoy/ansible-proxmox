@@ -92,12 +92,16 @@
         loop_var: vm_config
       when: not ansible_check_mode
 
-    - name: Wait for VMs to be ready
-      wait_for_connection:
+    - name: Wait for VMs to be reachable on SSH
+      wait_for:
         host: "{{ item.ip }}"
         port: 22
-        delay: 30
-        timeout: 300
+        state: started
+        delay: 10
+        connect_timeout: 5
+        sleep: 5
+        timeout: 600
+      delegate_to: localhost
       loop: "{{ vm_configs.masters + vm_configs.workers }}"
       loop_control:
         loop_var: item

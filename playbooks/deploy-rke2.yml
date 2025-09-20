@@ -5,6 +5,7 @@
   serial: 1
   vars_files:
     - ../vault.yml
+    - ../group_vars/proxmox.yml
   vars:
     rke2_first_master: "{{ groups['rke2_masters'][0] }}"
     rke2_server_url: "https://{{ hostvars[rke2_first_master]['ansible_default_ipv4']['address'] }}:6443"

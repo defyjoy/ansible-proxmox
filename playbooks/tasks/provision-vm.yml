@@ -59,6 +59,10 @@
   command: qm set {{ vm_config.vmid }} --ipconfig0 ip={{ vm_config.ip }}/24,gw={{ vm_network_gateway }}
   when: clone_result.rc == 0
 
+# - name: Ensure cloud-init drive attached for {{ vm_config.name }}
+#   command: qm set {{ vm_config.vmid }} --ide2 {{ proxmox_storage }}:cloudinit --serial0 socket --vga serial0
+#   when: clone_result.rc == 0
+
 - name: Create cloud-init user data for {{ vm_config.name }}
   set_fact:
     cloud_init_user_data: |
@@ -120,6 +124,8 @@
     state: present
     memory: "{{ vm_config.memory }}"
     cores: "{{ vm_config.cores }}"
+    citype: nocloud
+    ciupgrade: true
     ciuser: ubuntu
     cipassword: "{{ vault_ubuntu_password | default('ubuntu') }}"
     sshkeys: "{{ ssh_public_key_content }}"
