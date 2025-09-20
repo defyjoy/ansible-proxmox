@@ -3,8 +3,10 @@
   hosts: rke2_cluster
   gather_facts: true
   serial: 1
+  become: true
   vars_files:
     - ../vault.yml
+    - ../group_vars/all.yml
     - ../group_vars/proxmox.yml
   vars:
     rke2_first_master: "{{ groups['rke2_masters'][0] }}"

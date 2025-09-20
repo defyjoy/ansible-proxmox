@@ -5,6 +5,10 @@
     upgrade: dist
     autoremove: true
     autoclean: true
+  register: apt_update
+  until: apt_update is succeeded
+  retries: 5
+  delay: 10
 
 - name: Install required packages
   apt:
@@ -22,17 +26,21 @@
       - jq
       - unzip
     state: present
+  register: apt_install
+  until: apt_install is succeeded
+  retries: 5
+  delay: 10
 
 - name: Configure timezone
   timezone:
-    name: "{{ timezone }}"
+    name: "{{ timezone | default('UTC') }}"
 
 - name: Configure NTP
   blockinfile:
     path: /etc/systemd/timesyncd.conf
     block: |
       [Time]
-      NTP={{ ntp_servers | join(' ') }}
+      NTP={{ (ntp_servers | default(['pool.ntp.org', 'time.google.com'])) | join(' ') }}
       FallbackNTP=0.pool.ntp.org 1.pool.ntp.org 2.pool.ntp.org 3.pool.ntp.org
     create: true
 
@@ -42,20 +50,7 @@
     enabled: true
     state: started
 
-- name: Configure kernel parameters for Kubernetes
-  sysctl:
-    name: "{{ item.name }}"
-    value: "{{ item.value }}"
-    state: present
-    reload: true
-  loop:
-    - { name: 'net.bridge.bridge-nf-call-iptables', value: '1' }
-    - { name: 'net.bridge.bridge-nf-call-ip6tables', value: '1' }
-    - { name: 'net.ipv4.ip_forward', value: '1' }
-    - { name: 'vm.swappiness', value: '1' }
-    - { name: 'vm.overcommit_memory', value: '1' }
-    - { name: 'kernel.panic', value: '10' }
-    - { name: 'kernel.panic_on_oops', value: '1' }
+# Kernel modules are loaded first; sysctls applied afterwards so /proc paths exist
 
 - name: Load required kernel modules
   modprobe:
@@ -72,6 +67,21 @@
   loop:
     - br_netfilter
     - overlay
+
+- name: Configure kernel parameters for Kubernetes
+  sysctl:
+    name: "{{ item.name }}"
+    value: "{{ item.value }}"
+    state: present
+    reload: true
+  loop:
+    - { name: 'net.bridge.bridge-nf-call-iptables', value: '1' }
+    - { name: 'net.bridge.bridge-nf-call-ip6tables', value: '1' }
+    - { name: 'net.ipv4.ip_forward', value: '1' }
+    - { name: 'vm.swappiness', value: '1' }
+    - { name: 'vm.overcommit_memory', value: '1' }
+    - { name: 'kernel.panic', value: '10' }
+    - { name: 'kernel.panic_on_oops', value: '1' }
 
 - name: Disable swap
   shell: |
@@ -113,7 +123,7 @@
     - name: Allow etcd server client API
       ufw:
         rule: allow
-        port: '2379-2380'
+        port: '2379:2380'
         proto: tcp
 
     - name: Allow Kubelet API
@@ -163,6 +173,6 @@
 - name: Update /etc/hosts
   lineinfile:
     path: /etc/hosts
-    line: "{{ ansible_default_ipv4.address }} {{ inventory_hostname }} {{ inventory_hostname }}.{{ cluster_domain }}"
+    line: "{{ ansible_default_ipv4.address }} {{ inventory_hostname }} {{ inventory_hostname }}.{{ cluster_domain | default('rke2.local') }}"
     state: present
 

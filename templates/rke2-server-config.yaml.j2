@@ -3,21 +3,19 @@ token: {{ rke2_token }}
 cluster-cidr: {{ rke2_cluster_cidr }}
 service-cidr: {{ rke2_service_cidr }}
 cluster-dns: {{ rke2_cluster_dns }}
-disable: {{ rke2_disable_components }}
+{% set _disable_list = rke2_disable_components if (rke2_disable_components is defined and (rke2_disable_components is sequence and rke2_disable_components is not string)) else [rke2_disable_components | default('')] %}
+{% if _disable_list | select('string') | list | length > 0 %}
+disable:
+{% for comp in _disable_list if comp %}
+  - {{ comp }}
+{% endfor %}
+{% endif %}
 
 # Network Configuration
-{% if node_type == "master" and inventory_hostname == groups['rke2_masters'][0] %}
-cluster-init: true
-{% else %}
-server: https://{{ hostvars[groups['rke2_masters'][0]]['ansible_default_ipv4']['address'] }}:6443
-{% endif %}
+server: https://{{ hostvars[rke2_first_master].ansible_host | default(hostvars[rke2_first_master]['ansible_default_ipv4']['address']) }}:6443
 
 # Security Configuration
-{% if rke2_selinux | default(false) %}
-selinux: true
-{% else %}
-selinux: false
-{% endif %}
+selinux: {{ (rke2_selinux | default(false)) | bool }}
 
 {% if rke2_audit_policy | default(false) %}
 audit-policy-file: /etc/rancher/rke2/audit-policy.yaml
@@ -66,7 +64,9 @@ node-name: {{ inventory_hostname }}
 node-ip: {{ ansible_default_ipv4.address }}
 
 # Logging Configuration
-log: {{ log_level | default('info') }}
+{% if (log_level | default('info')) == 'debug' %}
+debug: true
+{% endif %}
 
 # Data Directory
 data-dir: /var/lib/rancher/rke2
@@ -81,7 +81,7 @@ container-runtime-endpoint: unix:///run/containerd/containerd.sock
 tls-san:
   - {{ ansible_default_ipv4.address }}
   - {{ inventory_hostname }}
-  - {{ inventory_hostname }}.{{ cluster_domain }}
+  - {{ inventory_hostname }}.{{ cluster_domain | default('rke2.local') }}
   - kubernetes
   - kubernetes.default
   - kubernetes.default.svc

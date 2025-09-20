@@ -110,7 +110,7 @@ vm_disk_size: "32G"  # Disk size
 
 #### RKE2 Settings
 ```yaml
-rke2_version: "v1.28.5+rke2r1"
+rke2_version: "v1.34.1+rke2r1"
 rke2_cluster_cidr: "10.42.0.0/16"
 rke2_service_cidr: "10.43.0.0/16"
 rke2_cluster_dns: "10.43.0.10"

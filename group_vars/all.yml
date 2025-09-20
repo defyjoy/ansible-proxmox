@@ -19,7 +19,7 @@ vm_network_gateway: "192.168.68.1"
 vm_network_dns: "8.8.8.8"
 
 # RKE2 Configuration
-rke2_version: "v1.28.5+rke2r1"
+rke2_version: "v1.34.1+rke2r1"
 rke2_cluster_cidr: "10.42.0.0/16"
 rke2_service_cidr: "10.43.0.0/16"
 rke2_cluster_dns: "10.43.0.10"
