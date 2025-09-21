@@ -11,6 +11,14 @@
     ubuntu_iso_name: "ubuntu-22.04-server-cloudimg-amd64.img"
     
   tasks:
+    - name: Ensure Proxmox Python dependencies are installed
+      apt:
+        name:
+          - python3-proxmoxer
+          - python3-requests
+        state: present
+        update_cache: true
+
     - name: Check if template already exists
       proxmox_kvm:
         api_host: "{{ proxmox_api_host }}"

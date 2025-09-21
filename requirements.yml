@@ -16,6 +16,8 @@ roles:
     version: ">=6.0.0"
   - name: geerlingguy.kubernetes
     version: ">=1.0.0"
+  - name: lablabs.rke2
+    version: ">=1.0.0"
 
 
 

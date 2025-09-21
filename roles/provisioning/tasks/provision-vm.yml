@@ -10,6 +10,7 @@
     state: current
   register: vm_exists
   ignore_errors: true
+  delegate_to: "{{ groups['proxmox'][0] }}"
 
 - name: Stop and delete existing VM {{ vm_config.name }} if it exists
   block:
@@ -26,11 +27,13 @@
         timeout: 30
       ignore_errors: true
       register: stop_result
+      delegate_to: "{{ groups['proxmox'][0] }}"
 
     - name: Force stop VM {{ vm_config.name }} if normal stop failed
       command: qm stop {{ vm_config.vmid }} --skiplock
       when: stop_result is failed
       ignore_errors: true
+      delegate_to: "{{ groups['proxmox'][0] }}"
 
     - name: Delete VM {{ vm_config.name }}
       proxmox_kvm:
@@ -42,6 +45,7 @@
         vmid: "{{ vm_config.vmid }}"
         state: absent
         timeout: 60
+      delegate_to: "{{ groups['proxmox'][0] }}"
 
   when: vm_exists is defined and not vm_exists.failed
 
@@ -49,68 +53,18 @@
   command: qm clone {{ proxmox_template }} {{ vm_config.vmid }} --name {{ vm_config.name }} --full 1
   register: clone_result
   ignore_errors: true
+  delegate_to: "{{ groups['proxmox'][0] }}"
 
 - name: Wait for clone to complete
   wait_for:
     timeout: 60
   when: clone_result.rc == 0
+  delegate_to: "{{ groups['proxmox'][0] }}"
 
 - name: Set static IP for {{ vm_config.name }} on cloned VM
   command: qm set {{ vm_config.vmid }} --ipconfig0 ip={{ vm_config.ip }}/24,gw={{ vm_network_gateway }}
   when: clone_result.rc == 0
-
-# - name: Ensure cloud-init drive attached for {{ vm_config.name }}
-#   command: qm set {{ vm_config.vmid }} --ide2 {{ proxmox_storage }}:cloudinit --serial0 socket --vga serial0
-#   when: clone_result.rc == 0
-
-- name: Create cloud-init user data for {{ vm_config.name }}
-  set_fact:
-    cloud_init_user_data: |
-      #cloud-config
-      users:
-        - name: ubuntu
-          sudo: ALL=(ALL) NOPASSWD:ALL
-          shell: /bin/bash
-          ssh_authorized_keys:
-            - {{ ssh_public_key_content }}
-      
-      package_update: true
-      package_upgrade: true
-      
-      packages:
-        - qemu-guest-agent
-        - curl
-        - wget
-        - git
-        - htop
-        - vim
-        - net-tools
-        - openssh-server
-      
-      write_files:
-        - path: /etc/hostname
-          content: "{{ vm_config.name }}"
-          permissions: '0644'
-        - path: /etc/hosts
-          content: |
-            127.0.0.1 localhost
-            {{ vm_config.ip }} {{ vm_config.name }}.{{ cluster_domain | default('rke2.local') }}
-          permissions: '0644'
-      
-      runcmd:
-        - hostnamectl set-hostname {{ vm_config.name }}
-        - systemctl enable qemu-guest-agent
-        - systemctl start qemu-guest-agent
-        - systemctl enable ssh
-        - systemctl start ssh
-        - ufw allow ssh
-        - ufw --force enable
-        - echo 'vm.swappiness=1' >> /etc/sysctl.conf
-        - echo 'net.bridge.bridge-nf-call-iptables=1' >> /etc/sysctl.conf
-        - echo 'net.ipv4.ip_forward=1' >> /etc/sysctl.conf
-        - sysctl -p
-      
-      final_message: "RKE2 VM {{ vm_config.name }} is ready!"
+  delegate_to: "{{ groups['proxmox'][0] }}"
 
 - name: Configure VM {{ vm_config.name }}
   proxmox_kvm:
@@ -134,6 +88,7 @@
     ipconfig: "ip={{ vm_config.ip }}/24,gw={{ vm_network_gateway }}"
     timeout: 60
   when: clone_result.rc == 0
+  delegate_to: "{{ groups['proxmox'][0] }}"
 
 - name: Start VM {{ vm_config.name }}
   proxmox_kvm:
@@ -145,6 +100,7 @@
     vmid: "{{ vm_config.vmid }}"
     state: started
     timeout: 60
+  delegate_to: "{{ groups['proxmox'][0] }}"
 
 - name: Wait for VM {{ vm_config.name }} to boot
   wait_for:
@@ -157,17 +113,7 @@
     state: started
   delegate_to: localhost
 
-
-# - name: Wait for SSH
-#   wait_for_connection:
-#     sleep: 5
-#     timeout: 600
-#   vars:
-#     ansible_host: "{{ vm_config.ip }}"
-#     ansible_user: "{{ vm_config.user | default('proxmox') }}"
-#     ansible_ssh_private_key_file: "{{ ssh_public_key_path }}"
-#     ansible_ssh_common_args: "-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
-
 - name: Display VM {{ vm_config.name }} information
   debug:
     msg: "VM {{ vm_config.name }} ({{ vm_config.ip }}) has been created and started successfully"
+

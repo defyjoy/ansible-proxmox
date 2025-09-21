@@ -8,6 +8,13 @@
     - ../group_vars/proxmox.yml
 
   tasks:
+    - name: Ensure Proxmox Python dependencies are installed
+      apt:
+        name:
+          - python3-proxmoxer
+          - python3-requests
+        state: present
+        update_cache: true
     - name: Load VM config files (masters/workers)
       set_fact:
         rke2_masters_vars: "{{ lookup('file', playbook_dir + '/../group_vars/rke2_masters.yml') | from_yaml }}"
