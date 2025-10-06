@@ -1,0 +1,56 @@
+---
+- name: Remove CNI configuration files
+  file:
+    path: "{{ item }}"
+    state: absent
+  loop: "{{ rke2_uninstall_config_files | select('match', '.*cni.*') | list }}"
+  ignore_errors: true
+
+- name: Remove CNI binary directory
+  file:
+    path: "/opt/cni/bin"
+    state: absent
+
+- name: Remove CNI config directory
+  file:
+    path: "/etc/cni/net.d"
+    state: absent
+
+- name: Remove network interface directories
+  file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "/var/lib/cni"
+    - "/var/lib/calico"
+    - "/var/lib/canal"
+  ignore_errors: true
+
+- name: Remove network interfaces
+  shell: |
+    for iface in {{ rke2_uninstall_network_interfaces | join(' ') }}; do
+      ip link delete "$iface" 2>/dev/null || true
+    done
+  ignore_errors: true
+
+- name: Flush iptables rules
+  shell: |
+    iptables -F
+    iptables -t nat -F
+    iptables -t mangle -F
+    iptables -X
+  ignore_errors: true
+
+- name: Reset UFW to defaults (Debian/Ubuntu)
+  shell: |
+    ufw --force reset
+    ufw --force enable
+  ignore_errors: true
+  when: ansible_os_family == "Debian"
+
+- name: Reset firewalld (RedHat/CentOS)
+  shell: |
+    firewall-cmd --set-default-zone=public
+    firewall-cmd --reload
+  ignore_errors: true
+  when: ansible_os_family == "RedHat"

@@ -7,7 +7,7 @@ vm_cores: 2
 vm_disk_size: "32G"
 
 # RKE2 Worker specific settings
-rke2_node_type: "worker"
+rke2_type: "agent"
 rke2_node_role: "worker"
 rke2_agent_args:
   - "--node-name={{ inventory_hostname }}"

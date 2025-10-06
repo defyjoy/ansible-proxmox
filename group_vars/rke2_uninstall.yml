@@ -1,0 +1,87 @@
+---
+# RKE2 Uninstall Configuration
+
+# Uninstall behavior
+rke2_uninstall_force: true  # Set to true to skip confirmation prompts
+rke2_uninstall_cleanup_data: true  # Remove all RKE2 data directories
+rke2_uninstall_cleanup_config: true  # Remove configuration files
+rke2_uninstall_cleanup_logs: true  # Remove log files
+rke2_uninstall_cleanup_containers: true  # Stop and remove containers
+rke2_uninstall_cleanup_networking: true  # Clean up CNI and networking
+
+# Data directories to remove
+rke2_uninstall_data_dirs:
+  - "/var/lib/rancher/rke2"
+  - "/var/lib/rancher"
+  - "/etc/rancher/rke2"
+  - "/etc/rancher"
+  - "/opt/rke2"
+  - "/usr/local/bin/rke2"
+  - "/usr/local/bin/kubectl"
+  - "/usr/local/bin/crictl"
+  - "/usr/local/bin/ctr"
+
+# Configuration files to remove
+rke2_uninstall_config_files:
+  - "/etc/systemd/system/rke2-server.service"
+  - "/etc/systemd/system/rke2-agent.service"
+  - "/etc/systemd/system/rke2-*.service"
+  - "/etc/cni/net.d/*"
+  - "/opt/cni/bin/*"
+  - "/var/lib/cni"
+  - "/var/lib/calico"
+  - "/var/lib/canal"
+
+# Log files to remove
+rke2_uninstall_log_dirs:
+  - "/var/log/rke2"
+  - "/var/log/containers"
+  - "/var/log/pods"
+
+# Container runtime cleanup
+rke2_uninstall_containerd_cleanup: true
+rke2_uninstall_containerd_data_dir: "/var/lib/containerd"
+rke2_uninstall_containerd_config_dir: "/etc/containerd"
+
+# Network cleanup
+rke2_uninstall_network_interfaces:
+  - "flannel.1"
+  - "cni0"
+  - "cali*"
+  - "canal*"
+
+# Firewall cleanup approach
+# Note: We reset firewall to defaults instead of removing specific rules
+# This is more reliable and cleaner for a complete uninstall
+rke2_uninstall_firewall_reset: true
+
+# Systemd services to stop and disable
+rke2_uninstall_services:
+  - "rke2-server"
+  - "rke2-agent"
+
+# User and group cleanup
+rke2_uninstall_users:
+  - "rke2"
+  - "containerd"
+
+rke2_uninstall_groups:
+  - "rke2"
+  - "containerd"
+
+# Backup options before uninstall
+rke2_uninstall_backup_enabled: false
+rke2_uninstall_backup_dir: "/tmp/rke2-backup-{{ ansible_date_time.epoch }}"
+rke2_uninstall_backup_items:
+  - "/etc/rancher/rke2"
+  - "/var/lib/rancher/rke2/server/db"
+  - "/var/lib/rancher/rke2/server/cred"
+
+# Timeout settings
+rke2_uninstall_timeout: 300  # 5 minutes
+rke2_uninstall_service_stop_timeout: 60  # 1 minute per service
+
+# Verification settings
+rke2_uninstall_verify_cleanup: true
+rke2_uninstall_verify_services: true
+rke2_uninstall_verify_networking: true

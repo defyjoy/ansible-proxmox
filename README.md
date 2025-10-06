@@ -74,6 +74,37 @@ task cloudinit
 task provision
 ```
 
+### 5. Deploy RKE2 Cluster (Optional)
+```bash
+# Deploy RKE2 Kubernetes cluster
+ansible-playbook -i inventory/hosts.yml playbooks/deploy-rke2.yml --ask-vault-pass
+```
+
+### 6. Access the Cluster
+```bash
+# SSH to first master node
+ssh -i ~/.ssh/proxmox ubuntu@192.168.68.100
+
+# Use kubectl directly on the master node (specify kubeconfig)
+sudo KUBECONFIG=/etc/rancher/rke2/rke2.yaml /var/lib/rancher/rke2/bin/kubectl get nodes
+sudo KUBECONFIG=/etc/rancher/rke2/rke2.yaml /var/lib/rancher/rke2/bin/kubectl get pods --all-namespaces
+
+# Or copy kubeconfig to your local machine for remote access
+mkdir ~/.kube
+sudo cp /etc/rancher/rke2/rke2.yaml ~/.kube/config
+sudo chown proxmox:proxmox ~/.kube/config
+
+# Update server URL to use master's IP instead of localhost
+sed -i 's/127.0.0.1/192.168.68.100/g' ~/.kube/config
+
+# Set KUBECONFIG environment variable
+export KUBECONFIG=~/.kube/config
+
+# Test cluster access
+kubectl get nodes
+kubectl get pods --all-namespaces
+```
+
 ## Configuration
 
 ### Inventory Configuration

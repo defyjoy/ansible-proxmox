@@ -1,0 +1,33 @@
+---
+- name: Create backup directory
+  file:
+    path: "{{ rke2_uninstall_backup_dir }}"
+    state: directory
+    mode: '0755'
+
+- name: Backup RKE2 configuration and data
+  copy:
+    src: "{{ item }}"
+    dest: "{{ rke2_uninstall_backup_dir }}/"
+    remote_src: yes
+    mode: preserve
+  loop: "{{ rke2_uninstall_backup_items | default([]) }}"
+  when: item is defined and item != ""
+  ignore_errors: true
+
+- name: Create backup manifest
+  copy:
+    content: |
+      RKE2 Uninstall Backup
+      Created: {{ ansible_date_time.iso8601 }}
+      Host: {{ inventory_hostname }}
+      Items backed up:
+      {% for item in rke2_uninstall_backup_items %}
+      - {{ item }}
+      {% endfor %}
+    dest: "{{ rke2_uninstall_backup_dir }}/backup_manifest.txt"
+    mode: '0644'
+
+- name: Display backup location
+  debug:
+    msg: "RKE2 backup created at {{ rke2_uninstall_backup_dir }}"

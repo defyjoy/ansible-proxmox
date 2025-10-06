@@ -1,0 +1,19 @@
+---
+- name: restart systemd
+  systemd:
+    daemon_reload: yes
+
+- name: stop rke2 services
+  systemd:
+    name: "{{ item }}"
+    state: stopped
+    enabled: false
+  loop: "{{ rke2_uninstall_services | default(['rke2-server', 'rke2-agent']) }}"
+  ignore_errors: true
+
+- name: cleanup network interfaces
+  shell: |
+    for iface in {{ rke2_uninstall_network_interfaces | join(' ') }}; do
+      ip link delete "$iface" 2>/dev/null || true
+    done
+  ignore_errors: true

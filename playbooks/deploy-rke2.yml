@@ -1,5 +1,5 @@
 ---
-- name: Deploy RKE2 using lablabs.rke2 role (single play)
+- name: Deploy RKE2 using custom role
   hosts: k8s_cluster
   become: true
   gather_facts: true
@@ -7,9 +7,77 @@
     - ../vault.yml
     - ../group_vars/all.yml
   vars:
-    rke2_cni:
-      - multus
-      - calico
+    # RKE2 Configuration
+    rke2_token: "{{ vault_rke2_token | default('') }}"
+    rke2_version: "{{ rke2_version | default('v1.34.1+rke2r1') }}"
+    
+    # Network Configuration
+    rke2_cluster_cidr: "{{ rke2_cluster_cidr | default('10.42.0.0/16') }}"
+    rke2_service_cidr: "{{ rke2_service_cidr | default('10.43.0.0/16') }}"
+    rke2_cluster_dns: "{{ rke2_cluster_dns | default('10.43.0.10') }}"
+    
+    # CNI Configuration
+    rke2_cni: "{{ rke2_cni | default('canal') }}"
+    
+    # Node Configuration
+    rke2_node_name: "{{ inventory_hostname }}"
+    rke2_node_ip: "{{ ansible_default_ipv4.address }}"
+    
+    # TLS Configuration
+    rke2_tls_san:
+      - "{{ ansible_default_ipv4.address }}"
+      - "{{ inventory_hostname }}"
+      - "cluster.local"
+    
+    # Debug and Logging
+    
+    # Disabled Components
+    
+    # Security
+    
+    # Storage
+    
+    # Cloud Provider
+    
+    # Audit Logging
   roles:
-    - role: lablabs.rke2
+    - role: rke2_deploy
+  post_tasks:
+    - name: Wait for API server to be ready
+      wait_for:
+        port: "{{ rke2_api_port | default(6443) }}"
+        host: "{{ rke2_api_host | default(ansible_default_ipv4.address) }}"
+        timeout: 300
+      when: rke2_type == "server"
+    
+    - name: Wait for CNI to be ready
+      wait_for:
+        path: "{{ rke2_cni_config_dir | default('/etc/cni/net.d') }}/10-canal.conflist"
+        timeout: 300
+      when: rke2_cni == "canal"
+    
+    - name: Verify node readiness
+      command: "/usr/local/bin/kubectl get nodes {{ inventory_hostname }}"
+      register: node_status
+      retries: 10
+      delay: 30
+      until: "'Ready' in node_status.stdout"
+      when: rke2_type == "server" and not ansible_check_mode
+      environment:
+        KUBECONFIG: "{{ rke2_config_dir | default('/etc/rancher/rke2') }}/rke2.yaml"
+    
+    - name: Display cluster information
+      debug:
+        msg: |
+          RKE2 Cluster Deployment Complete!
+          - Node: {{ inventory_hostname }}
+          - Type: {{ rke2_type }}
+          - Version: {{ rke2_version }}
+          - CNI: {{ rke2_cni }}
+          - Cluster CIDR: {{ rke2_cluster_cidr }}
+          - Service CIDR: {{ rke2_service_cidr }}
+          {% if rke2_type == "server" %}
+          - API Server: https://{{ ansible_default_ipv4.address }}:{{ rke2_api_port | default(6443) }}
+          - Kubeconfig: {{ rke2_config_dir | default('/etc/rancher/rke2') }}/rke2.yaml
+          {% endif %}
 

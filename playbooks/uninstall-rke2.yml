@@ -1,0 +1,53 @@
+---
+- name: Uninstall RKE2 cluster completely
+  hosts: k8s_cluster
+  become: true
+  gather_facts: true
+  vars_files:
+    - ../vault.yml
+    - ../group_vars/all.yml
+    - ../group_vars/rke2_uninstall.yml
+  vars:
+    # Override any conflicting variables for uninstall
+    rke2_uninstall_force: false  # Set to true to skip confirmation
+    rke2_uninstall_cleanup_data: true
+  pre_tasks:
+    - name: Display uninstall warning
+      debug:
+        msg: |
+          WARNING: This will completely uninstall RKE2 from all nodes!
+          - All RKE2 data will be removed
+          - All containers and pods will be stopped
+          - CNI configuration will be removed
+          - This action cannot be undone!
+      run_once: true
+    - name: Confirm uninstall
+      pause:
+        prompt: "Are you sure you want to proceed with RKE2 uninstall? (yes/no)"
+      when: not rke2_uninstall_force
+      register: uninstall_confirm
+      run_once: true
+    - name: Fail if not confirmed
+      fail:
+        msg: "RKE2 uninstall cancelled by user"
+      when: not rke2_uninstall_force and (uninstall_confirm is not defined or uninstall_confirm.user_input != "yes")
+      run_once: true
+  roles:
+    - role: rke2_uninstall
+  post_tasks:
+    - name: Verify RKE2 uninstall
+      command: "systemctl is-active rke2-server || systemctl is-active rke2-agent"
+      register: rke2_status
+      failed_when: false
+    - name: Display uninstall status
+      debug:
+        msg: "RKE2 uninstall completed successfully on {{ inventory_hostname }}"
+      when: rke2_status.rc != 0
+    - name: Final cleanup check
+      stat:
+        path: "{{ rke2_uninstall_data_dirs | first }}"
+      register: data_dir_check
+    - name: Report remaining data
+      debug:
+        msg: "Warning: Some RKE2 data directories still exist. Manual cleanup may be required."
+      when: data_dir_check.stat.exists

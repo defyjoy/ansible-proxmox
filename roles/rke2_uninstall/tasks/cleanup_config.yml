@@ -1,0 +1,45 @@
+---
+- name: Remove RKE2 configuration files
+  file:
+    path: "{{ item }}"
+    state: absent
+  loop: "{{ rke2_uninstall_config_files | default([]) }}"
+  ignore_errors: true
+
+- name: Remove containerd configuration
+  file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "/etc/containerd"
+    - "/etc/systemd/system/containerd.service"
+  ignore_errors: true
+  when: rke2_uninstall_containerd_cleanup | default(true)
+
+- name: Remove CNI configuration
+  file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "/etc/cni"
+    - "/opt/cni"
+  ignore_errors: true
+
+- name: Remove Kubernetes configuration
+  file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "/etc/kubernetes"
+    - "/var/lib/kubelet"
+    - "/var/lib/kube-proxy"
+  ignore_errors: true
+
+- name: Remove Helm configuration
+  file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "/root/.helm"
+    - "/home/{{ ansible_user }}/.helm"
+  ignore_errors: true

@@ -1,0 +1,69 @@
+---
+- name: Find RKE2-related services
+  shell: "systemctl list-units --type=service --state=running | grep -E 'rke2|containerd' | awk '{print $1}' || true"
+  register: rke2_services_found
+  changed_when: false
+
+- name: Stop found RKE2 services
+  systemd:
+    name: "{{ item }}"
+    state: stopped
+    enabled: false
+  loop: "{{ rke2_services_found.stdout_lines }}"
+  ignore_errors: true
+  when: rke2_services_found.stdout_lines | length > 0
+
+- name: Stop specific RKE2 services
+  systemd:
+    name: "{{ item }}"
+    state: stopped
+    enabled: false
+  loop: "{{ rke2_uninstall_services | default(['rke2-server', 'rke2-agent']) }}"
+  ignore_errors: true
+  register: service_stop_result
+
+- name: Wait for services to stop
+  wait_for:
+    timeout: "{{ rke2_uninstall_service_stop_timeout | default(60) }}"
+  ignore_errors: true
+
+- name: Force kill RKE2 processes (SIGTERM)
+  shell: "pkill -f rke2 || true"
+  ignore_errors: true
+
+- name: Wait for RKE2 processes to terminate
+  wait_for:
+    timeout: 5
+  ignore_errors: true
+
+- name: Force kill RKE2 processes (SIGKILL)
+  shell: "pkill -9 -f rke2 || true"
+  ignore_errors: true
+
+- name: Force kill containerd processes (SIGTERM)
+  shell: "pkill -f containerd || true"
+  ignore_errors: true
+  when: rke2_uninstall_containerd_cleanup | default(true)
+
+- name: Wait for containerd processes to terminate
+  wait_for:
+    timeout: 5
+  ignore_errors: true
+  when: rke2_uninstall_containerd_cleanup | default(true)
+
+- name: Force kill containerd processes (SIGKILL)
+  shell: "pkill -9 -f containerd || true"
+  ignore_errors: true
+  when: rke2_uninstall_containerd_cleanup | default(true)
+
+- name: Reload systemd daemon
+  systemd:
+    daemon_reload: yes
+
+- name: Disable specific RKE2 services
+  systemd:
+    name: "{{ item }}"
+    enabled: false
+    state: stopped
+  loop: "{{ rke2_uninstall_services | default(['rke2-server', 'rke2-agent']) }}"
+  ignore_errors: true

@@ -1,0 +1,33 @@
+---
+- name: Remove RKE2 log directories
+  file:
+    path: "{{ item }}"
+    state: absent
+  loop: "{{ rke2_uninstall_log_dirs | default([]) }}"
+  ignore_errors: true
+
+- name: Remove container logs
+  file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "/var/log/containers"
+    - "/var/log/pods"
+    - "/var/log/rke2"
+  ignore_errors: true
+
+- name: Clean journal logs
+  shell: |
+    journalctl --vacuum-time=1s
+  ignore_errors: true
+
+- name: Remove audit logs
+  file:
+    path: "/var/log/audit.log"
+    state: absent
+  ignore_errors: true
+
+- name: Clean systemd logs
+  shell: |
+    journalctl --vacuum-size=1M
+  ignore_errors: true

@@ -1,4 +1,4 @@
 ---
 - import_playbook: setup-cloud-init-template.yml
 - import_playbook: provision-vms.yml
-# RKE2 deployment removed
+- import_playbook: deploy-rke2.yml

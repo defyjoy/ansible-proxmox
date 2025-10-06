@@ -1,0 +1,75 @@
+---
+# RKE2 Uninstall Role Default Variables
+
+# Basic uninstall settings
+rke2_uninstall_force: false
+rke2_uninstall_cleanup_data: true
+rke2_uninstall_cleanup_config: true
+rke2_uninstall_cleanup_logs: true
+rke2_uninstall_cleanup_containers: true
+rke2_uninstall_cleanup_networking: true
+
+# Services to stop
+rke2_uninstall_services:
+  - "rke2-server"
+  - "rke2-agent"
+
+# Data directories to remove
+rke2_uninstall_data_dirs:
+  - "/var/lib/rancher/rke2"
+  - "/var/lib/rancher"
+  - "/etc/rancher/rke2"
+  - "/etc/rancher"
+  - "/opt/rke2"
+
+# Configuration files to remove
+rke2_uninstall_config_files:
+  - "/etc/systemd/system/rke2-server.service"
+  - "/etc/systemd/system/rke2-agent.service"
+  - "/etc/cni/net.d/*"
+  - "/opt/cni/bin/*"
+  - "/var/lib/cni"
+  - "/var/lib/calico"
+  - "/var/lib/canal"
+
+# Log directories to remove
+rke2_uninstall_log_dirs:
+  - "/var/log/rke2"
+  - "/var/log/containers"
+  - "/var/log/pods"
+
+# Network interfaces to remove
+rke2_uninstall_network_interfaces:
+  - "flannel.1"
+  - "cni0"
+  - "cali*"
+  - "canal*"
+
+# Firewall cleanup approach
+rke2_uninstall_firewall_reset: true
+
+# Users and groups to remove
+rke2_uninstall_users:
+  - "rke2"
+
+rke2_uninstall_groups:
+  - "rke2"
+
+# Timeout settings
+rke2_uninstall_timeout: 300
+rke2_uninstall_service_stop_timeout: 60
+
+# Verification settings
+rke2_uninstall_verify_cleanup: true
+rke2_uninstall_verify_services: true
+rke2_uninstall_verify_networking: true
+
+# Backup settings
+rke2_uninstall_backup_enabled: false
+rke2_uninstall_backup_dir: "/tmp/rke2-backup-{{ ansible_date_time.epoch }}"
+rke2_uninstall_backup_items: []
+
+# Container runtime cleanup
+rke2_uninstall_containerd_cleanup: true
+rke2_uninstall_containerd_data_dir: "/var/lib/containerd"
+rke2_uninstall_containerd_config_dir: "/etc/containerd"

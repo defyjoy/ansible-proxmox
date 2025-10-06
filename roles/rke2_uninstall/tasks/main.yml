@@ -1,0 +1,34 @@
+---
+- name: Include backup tasks
+  include_tasks: backup.yml
+  when: rke2_uninstall_backup_enabled | default(false)
+
+- name: Include service stop tasks
+  include_tasks: stop_services.yml
+
+- name: Include container cleanup tasks
+  include_tasks: cleanup_containers.yml
+  when: rke2_uninstall_cleanup_containers | default(true)
+
+- name: Include networking cleanup tasks
+  include_tasks: cleanup_networking.yml
+  when: rke2_uninstall_cleanup_networking | default(true)
+
+- name: Include data cleanup tasks
+  include_tasks: cleanup_data.yml
+  when: rke2_uninstall_cleanup_data | default(true)
+
+- name: Include config cleanup tasks
+  include_tasks: cleanup_config.yml
+  when: rke2_uninstall_cleanup_config | default(true)
+
+- name: Include log cleanup tasks
+  include_tasks: cleanup_logs.yml
+  when: rke2_uninstall_cleanup_logs | default(true)
+
+- name: Include system cleanup tasks
+  include_tasks: cleanup_system.yml
+
+- name: Include verification tasks
+  include_tasks: verify_cleanup.yml
+  when: rke2_uninstall_verify_cleanup | default(true)

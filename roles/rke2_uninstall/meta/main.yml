@@ -1,0 +1,30 @@
+---
+galaxy_info:
+  author: "Ansible Proxmox Setup"
+  description: "Complete RKE2 cluster uninstall role"
+  company: "Homelab"
+  license: "MIT"
+  min_ansible_version: "2.9"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - focal
+        - jammy
+    - name: Debian
+      versions:
+        - buster
+        - bullseye
+        - bookworm
+    - name: EL
+      versions:
+        - "7"
+        - "8"
+        - "9"
+  galaxy_tags:
+    - rke2
+    - kubernetes
+    - uninstall
+    - cleanup
+    - container
+
+dependencies: []

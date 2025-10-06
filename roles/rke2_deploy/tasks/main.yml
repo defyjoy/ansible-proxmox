@@ -1,0 +1,330 @@
+---
+- name: Include OS-specific variables
+  include_vars: "{{ ansible_os_family }}.yml"
+  ignore_errors: true
+
+- name: Set RKE2 installation facts
+  set_fact:
+    rke2_install_dir: "/usr/local/bin"
+    rke2_data_dir: "/var/lib/rancher/rke2"
+    rke2_config_dir: "/etc/rancher/rke2"
+    rke2_log_dir: "/var/log/rancher/rke2"
+
+- name: Create RKE2 directories
+  file:
+    path: "{{ item }}"
+    state: directory
+    mode: '0755'
+    owner: root
+    group: root
+  loop:
+    - "{{ rke2_data_dir }}"
+    - "{{ rke2_config_dir }}"
+    - "{{ rke2_log_dir }}"
+    - "{{ rke2_data_dir }}/agent"
+    - "{{ rke2_data_dir }}/agent/etc"
+    - "{{ rke2_data_dir }}/agent/etc/containerd"
+    - "{{ rke2_data_dir }}/agent/etc/kubelet.conf.d"
+    - "{{ rke2_data_dir }}/agent/logs"
+    - "{{ rke2_data_dir }}/agent/images"
+    - "{{ rke2_data_dir }}/server"
+    - "{{ rke2_data_dir }}/server/db"
+    - "{{ rke2_data_dir }}/server/db/etcd"
+    - "{{ rke2_data_dir }}/server/tls"
+    - "{{ rke2_data_dir }}/server/cred"
+    - "{{ rke2_data_dir }}/server/etc"
+    - "{{ rke2_data_dir }}/server/manifests"
+    - "/etc/cni/net.d"
+    - "/opt/cni/bin"
+
+- name: Create etcd group
+  group:
+    name: etcd
+    state: present
+    system: yes
+
+- name: Create etcd user
+  user:
+    name: etcd
+    group: etcd
+    system: yes
+    shell: /bin/false
+    home: /var/lib/etcd
+    create_home: no
+    state: present
+
+- name: Create etcd home directory
+  file:
+    path: /var/lib/etcd
+    state: directory
+    owner: etcd
+    group: etcd
+    mode: '0700'
+
+- name: Set proper ownership for etcd data directory
+  file:
+    path: "{{ rke2_data_dir }}/server/db/etcd"
+    owner: etcd
+    group: etcd
+    mode: '0700'
+    recurse: yes
+
+- name: Install required packages
+  package:
+    name: "{{ item }}"
+    state: present
+  loop:
+    - curl
+    - wget
+    - tar
+    - gzip
+    - iptables
+    - conntrack
+    - socat
+    - ebtables
+    - ethtool
+    - ipset
+    - ipvsadm
+    - nfs-common
+    - open-iscsi
+    - util-linux
+    - xfsprogs
+    - jq
+  when: ansible_os_family == "Debian"
+
+- name: Install required packages (RedHat)
+  package:
+    name: "{{ item }}"
+    state: present
+  loop:
+    - curl
+    - wget
+    - tar
+    - gzip
+    - iptables
+    - conntrack-tools
+    - socat
+    - ebtables
+    - ethtool
+    - ipset
+    - ipvsadm
+    - nfs-utils
+    - iscsi-initiator-utils
+    - util-linux
+    - xfsprogs
+    - jq
+  when: ansible_os_family == "RedHat"
+
+- name: Load required kernel modules
+  modprobe:
+    name: "{{ item }}"
+    state: present
+  loop:
+    - br_netfilter
+    - overlay
+    - ip_vs
+    - ip_vs_rr
+    - ip_vs_wrr
+    - ip_vs_sh
+    - nf_conntrack
+  ignore_errors: true
+
+- name: Make kernel modules persistent
+  lineinfile:
+    path: /etc/modules-load.d/rke2.conf
+    line: "{{ item }}"
+    create: yes
+  loop:
+    - br_netfilter
+    - overlay
+    - ip_vs
+    - ip_vs_rr
+    - ip_vs_wrr
+    - ip_vs_sh
+    - nf_conntrack
+
+- name: Configure sysctl parameters
+  sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    state: present
+    reload: yes
+  loop:
+    - { key: "net.bridge.bridge-nf-call-ip6tables", value: "1" }
+    - { key: "net.bridge.bridge-nf-call-iptables", value: "1" }
+    - { key: "net.ipv4.ip_forward", value: "1" }
+    - { key: "net.ipv4.conf.all.forwarding", value: "1" }
+    - { key: "net.ipv6.conf.all.forwarding", value: "1" }
+    - { key: "vm.max_map_count", value: "262144" }
+    - { key: "fs.file-max", value: "2097152" }
+    - { key: "fs.inotify.max_user_watches", value: "1048576" }
+    - { key: "fs.inotify.max_user_instances", value: "8192" }
+    - { key: "fs.inotify.max_queued_events", value: "32768" }
+    - { key: "kernel.pid_max", value: "4194304" }
+    - { key: "net.core.somaxconn", value: "65535" }
+    - { key: "net.ipv4.tcp_keepalive_time", value: "600" }
+    - { key: "net.ipv4.tcp_keepalive_intvl", value: "60" }
+    - { key: "net.ipv4.tcp_keepalive_probes", value: "10" }
+    - { key: "vm.overcommit_memory", value: "1" }
+    - { key: "kernel.panic", value: "10" }
+    - { key: "kernel.panic_on_oops", value: "1" }
+    - { key: "kernel.dmesg_restrict", value: "1" }
+    - { key: "kernel.kptr_restrict", value: "1" }
+
+- name: Make sysctl parameters persistent
+  lineinfile:
+    path: /etc/sysctl.d/99-rke2.conf
+    line: "{{ item.key }} = {{ item.value }}"
+    create: yes
+  loop:
+    - { key: "net.bridge.bridge-nf-call-ip6tables", value: "1" }
+    - { key: "net.bridge.bridge-nf-call-iptables", value: "1" }
+    - { key: "net.ipv4.ip_forward", value: "1" }
+    - { key: "net.ipv4.conf.all.forwarding", value: "1" }
+    - { key: "net.ipv6.conf.all.forwarding", value: "1" }
+    - { key: "vm.max_map_count", value: "262144" }
+    - { key: "fs.file-max", value: "2097152" }
+    - { key: "fs.inotify.max_user_watches", value: "1048576" }
+    - { key: "fs.inotify.max_user_instances", value: "8192" }
+    - { key: "fs.inotify.max_queued_events", value: "32768" }
+    - { key: "kernel.pid_max", value: "4194304" }
+    - { key: "net.core.somaxconn", value: "65535" }
+    - { key: "net.ipv4.tcp_keepalive_time", value: "600" }
+    - { key: "net.ipv4.tcp_keepalive_intvl", value: "60" }
+    - { key: "net.ipv4.tcp_keepalive_probes", value: "10" }
+    - { key: "vm.overcommit_memory", value: "1" }
+    - { key: "kernel.panic", value: "10" }
+    - { key: "kernel.panic_on_oops", value: "1" }
+    - { key: "kernel.dmesg_restrict", value: "1" }
+    - { key: "kernel.kptr_restrict", value: "1" }
+
+- name: Download RKE2 installation script
+  get_url:
+    url: "https://get.rke2.io"
+    dest: "/tmp/install.sh"
+    mode: '0755'
+    timeout: 30
+
+- name: Install RKE2
+  shell: "INSTALL_RKE2_VERSION={{ rke2_version }} INSTALL_RKE2_TYPE={{ rke2_type }} sh /tmp/install.sh"
+  args:
+    creates: "{{ rke2_install_dir }}/rke2"
+  register: rke2_install_result
+
+- name: Install CNI plugins
+  unarchive:
+    src: "https://github.com/containernetworking/plugins/releases/download/{{ rke2_cni_plugin_version }}/cni-plugins-linux-amd64-{{ rke2_cni_plugin_version }}.tgz"
+    dest: "/opt/cni/bin"
+    remote_src: yes
+    mode: '0755'
+  when: not ansible_check_mode
+
+- name: Create RKE2 configuration file
+  template:
+    src: rke2_config.yaml.j2
+    dest: "{{ rke2_config_dir }}/config.yaml"
+    owner: root
+    group: root
+    mode: '0644'
+  notify: restart rke2
+
+- name: Create containerd configuration
+  template:
+    src: containerd_config.toml.j2
+    dest: "{{ rke2_data_dir }}/agent/etc/containerd/config.toml"
+    owner: root
+    group: root
+    mode: '0644'
+  notify: restart rke2
+
+- name: Create kubelet configuration
+  template:
+    src: kubelet_config.yaml.j2
+    dest: "{{ rke2_data_dir }}/agent/etc/kubelet.conf.d/10-kubelet.conf"
+    owner: root
+    group: root
+    mode: '0644'
+  notify: restart rke2
+
+- name: Create systemd service file
+  template:
+    src: rke2_service.j2
+    dest: "/etc/systemd/system/rke2-{{ rke2_type }}.service"
+    owner: root
+    group: root
+    mode: '0644'
+  notify: 
+    - reload systemd
+    - restart rke2
+
+- name: Enable and start RKE2 service
+  systemd:
+    name: "rke2-{{ rke2_type }}"
+    enabled: yes
+    state: started
+    daemon_reload: yes
+
+- name: Wait for RKE2 to be ready
+  wait_for:
+    port: "{{ rke2_api_port }}"
+    host: "{{ rke2_api_host }}"
+    timeout: 300
+  when: rke2_type == "server"
+
+- name: Wait for kubeconfig to be generated
+  wait_for:
+    path: "{{ rke2_data_dir }}/server/cred/rke2.yaml"
+    timeout: 300
+  when: rke2_type == "server"
+
+- name: Create kubeconfig symlink
+  file:
+    src: "{{ rke2_data_dir }}/server/cred/rke2.yaml"
+    dest: "{{ rke2_config_dir }}/rke2.yaml"
+    state: link
+    owner: root
+    group: root
+    force: yes
+  when: rke2_type == "server"
+
+- name: Set up kubectl
+  file:
+    src: "{{ rke2_config_dir }}/rke2.yaml"
+    dest: "/root/.kube/config"
+    state: link
+    owner: root
+    group: root
+    force: yes
+  when: rke2_type == "server"
+
+- name: Create kubectl symlink
+  file:
+    src: "{{ rke2_install_dir }}/kubectl"
+    dest: "/usr/local/bin/kubectl"
+    state: link
+    owner: root
+    group: root
+    force: yes
+
+- name: Wait for node to be ready
+  command: "{{ rke2_install_dir }}/kubectl get nodes {{ inventory_hostname }}"
+  register: node_status
+  retries: 30
+  delay: 10
+  until: "'Ready' in node_status.stdout"
+  when: rke2_type == "server" and not ansible_check_mode
+
+- name: Display RKE2 status
+  debug:
+    msg: |
+      RKE2 {{ rke2_type }} has been successfully deployed!
+      - Version: {{ rke2_version }}
+      - Type: {{ rke2_type }}
+      - Config: {{ rke2_config_dir }}/config.yaml
+      - Data: {{ rke2_data_dir }}
+      - Logs: {{ rke2_log_dir }}
+      {% if rke2_type == "server" %}
+      - API Server: https://{{ rke2_api_host }}:{{ rke2_api_port }}
+      - Kubeconfig: {{ rke2_config_dir }}/rke2.yaml
+      {% endif %}
+

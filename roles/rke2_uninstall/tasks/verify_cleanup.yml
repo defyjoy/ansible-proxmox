@@ -1,0 +1,79 @@
+---
+- name: Verify RKE2 services are stopped
+  command: "systemctl is-active {{ item }}"
+  register: service_status
+  failed_when: service_status.rc == 0
+  loop: "{{ rke2_uninstall_services | default(['rke2-server', 'rke2-agent']) }}"
+  ignore_errors: true
+  when: rke2_uninstall_verify_services | default(true)
+
+- name: Check for RKE2 processes
+  shell: "pgrep -f rke2 || true"
+  register: rke2_processes
+  changed_when: false
+
+- name: Force kill remaining RKE2 processes
+  shell: "pkill -9 -f rke2 || true"
+  ignore_errors: true
+  when: rke2_processes.stdout != ""
+
+- name: Wait for processes to terminate
+  wait_for:
+    timeout: 10
+  when: rke2_processes.stdout != ""
+
+- name: Check for RKE2 processes again
+  shell: "pgrep -f rke2 || true"
+  register: rke2_processes_final
+  changed_when: false
+  when: rke2_processes.stdout != ""
+
+- name: Report remaining RKE2 processes
+  debug:
+    msg: "Warning: RKE2 processes still running after force kill: {{ rke2_processes_final.stdout }}"
+  when: rke2_processes_final is defined and rke2_processes_final.stdout != ""
+
+- name: Verify RKE2 data directories are removed
+  stat:
+    path: "{{ item }}"
+  register: data_dir_check
+  loop: "{{ rke2_uninstall_data_dirs | default([]) }}"
+  when: rke2_uninstall_verify_cleanup | default(true)
+
+- name: Report remaining data directories
+  debug:
+    msg: "Warning: Data directory still exists: {{ item.item }}"
+  loop: "{{ data_dir_check.results }}"
+  when: item.stat.exists
+
+- name: Verify CNI configuration is removed
+  stat:
+    path: "/etc/cni/net.d"
+  register: cni_config_check
+  when: rke2_uninstall_verify_networking | default(true)
+
+- name: Report remaining CNI configuration
+  debug:
+    msg: "Warning: CNI configuration directory still exists"
+  when: cni_config_check.stat.exists
+
+- name: Verify network interfaces are removed
+  shell: |
+    for iface in {{ rke2_uninstall_network_interfaces | join(' ') }}; do
+      if ip link show "$iface" >/dev/null 2>&1; then
+        echo "$iface"
+      fi
+    done
+  register: remaining_interfaces
+  changed_when: false
+  when: rke2_uninstall_verify_networking | default(true)
+
+- name: Report remaining network interfaces
+  debug:
+    msg: "Warning: Network interface still exists: {{ item }}"
+  loop: "{{ remaining_interfaces.stdout_lines }}"
+  when: remaining_interfaces.stdout != ""
+
+- name: Verify uninstall completion
+  debug:
+    msg: "RKE2 uninstall verification completed on {{ inventory_hostname }}"

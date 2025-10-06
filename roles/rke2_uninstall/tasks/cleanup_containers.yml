@@ -1,0 +1,44 @@
+---
+- name: Stop all running containers
+  shell: |
+    if command -v crictl >/dev/null 2>&1; then
+      crictl ps -q | xargs -r crictl stop || true
+    fi
+  ignore_errors: true
+
+- name: Remove all containers
+  shell: |
+    if command -v crictl >/dev/null 2>&1; then
+      crictl ps -aq | xargs -r crictl rm || true
+    fi
+  ignore_errors: true
+
+- name: Remove all images
+  shell: |
+    if command -v crictl >/dev/null 2>&1; then
+      crictl images -q | xargs -r crictl rmi || true
+    fi
+  ignore_errors: true
+
+- name: Clean containerd data
+  file:
+    path: "{{ rke2_uninstall_containerd_data_dir | default('/var/lib/containerd') }}"
+    state: absent
+  when: rke2_uninstall_containerd_cleanup | default(true)
+
+- name: Clean containerd config
+  file:
+    path: "{{ rke2_uninstall_containerd_config_dir | default('/etc/containerd') }}"
+    state: absent
+  when: rke2_uninstall_containerd_cleanup | default(true)
+
+- name: Remove containerd binary
+  file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "/usr/local/bin/containerd"
+    - "/usr/local/bin/containerd-shim"
+    - "/usr/local/bin/ctr"
+    - "/usr/local/bin/crictl"
+  ignore_errors: true

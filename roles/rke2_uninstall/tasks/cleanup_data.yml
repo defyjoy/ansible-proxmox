@@ -1,0 +1,48 @@
+---
+- name: Remove RKE2 data directories
+  file:
+    path: "{{ item }}"
+    state: absent
+  loop: "{{ rke2_uninstall_data_dirs | default([]) }}"
+  ignore_errors: true
+
+- name: Remove RKE2 binaries
+  file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "/usr/local/bin/rke2"
+    - "/usr/local/bin/kubectl"
+    - "/usr/local/bin/crictl"
+    - "/usr/local/bin/ctr"
+    - "/usr/local/bin/helm"
+  ignore_errors: true
+
+- name: Remove RKE2 systemd service files
+  file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "/etc/systemd/system/rke2-server.service"
+    - "/etc/systemd/system/rke2-agent.service"
+    - "/etc/systemd/system/rke2-*.service"
+  ignore_errors: true
+
+- name: Remove RKE2 configuration directories
+  file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "/etc/rancher/rke2"
+    - "/etc/rancher"
+  ignore_errors: true
+
+- name: Remove RKE2 runtime directories
+  file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "/var/lib/rancher/rke2"
+    - "/var/lib/rancher"
+    - "/opt/rke2"
+  ignore_errors: true

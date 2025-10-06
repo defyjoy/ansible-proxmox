@@ -7,7 +7,7 @@ vm_cores: 2
 vm_disk_size: "32G"
 
 # RKE2 Master specific settings
-rke2_node_type: "master"
+rke2_type: "server"
 rke2_node_role: "control-plane"
 rke2_cluster_init: true
 rke2_server_args:

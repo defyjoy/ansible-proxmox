@@ -220,17 +220,17 @@
           memory: "{{ memory_info.stdout_lines[1].split()[1] if memory_info.stdout_lines|length > 1 else 'N/A' }}"
           cpu_count: "{{ cpu_count.stdout | trim }}"
           disk_usage: "{{ disk_info.stdout_lines[1].split()[4] if disk_info.stdout_lines|length > 1 else 'N/A' }}"
-          node_type: "{{ 'master' if inventory_hostname in groups['rke2_masters'] else 'worker' }}"
+          rke2_type: "{{ 'server' if inventory_hostname in groups['rke2_masters'] else 'agent' }}"
 
     - name: Print individual VM information
       debug:
         msg: |
           ==========================================
-          {{ vm_actual_info.node_type | upper }} NODE: {{ vm_actual_info.hostname }}
+          {{ vm_actual_info.rke2_type | upper }} NODE: {{ vm_actual_info.hostname }}
           ==========================================
           Hostname: {{ vm_actual_info.hostname }}
           IP Address: {{ vm_actual_info.ip }}
-          Node Type: {{ vm_actual_info.node_type }}
+          Node Type: {{ vm_actual_info.rke2_type }}
           Memory: {{ vm_actual_info.memory }}
           CPU Cores: {{ vm_actual_info.cpu_count }}
           Disk Usage: {{ vm_actual_info.disk_usage }}
@@ -260,7 +260,7 @@
           
           MASTER NODES (Control Plane):
           {% for vm in all_vm_info %}
-          {% if vm.node_type == 'master' %}
+          {% if vm.rke2_type == 'server' %}
           - Hostname: {{ vm.hostname }}
             IP Address: {{ vm.ip }}
             Memory: {{ vm.memory }}
@@ -271,7 +271,7 @@
           
           WORKER NODES:
           {% for vm in all_vm_info %}
-          {% if vm.node_type == 'worker' %}
+          {% if vm.rke2_type == 'agent' %}
           - Hostname: {{ vm.hostname }}
             IP Address: {{ vm.ip }}
             Memory: {{ vm.memory }}
@@ -282,7 +282,7 @@
           
           CLUSTER ENDPOINTS:
           {% for vm in all_vm_info %}
-          {% if vm.node_type == 'master' %}
+          {% if vm.rke2_type == 'server' %}
           - {{ vm.hostname }}: https://{{ vm.ip }}:{{ api_server_port }}
           {% endif %}
           {% endfor %}

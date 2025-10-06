@@ -1,0 +1,30 @@
+---
+galaxy_info:
+  author: "Custom RKE2 Deployment"
+  description: "Custom Ansible role for deploying RKE2 Kubernetes cluster"
+  company: "Homelab"
+  license: "MIT"
+  min_ansible_version: "2.9"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - focal
+        - jammy
+    - name: Debian
+      versions:
+        - buster
+        - bullseye
+        - bookworm
+    - name: EL
+      versions:
+        - "7"
+        - "8"
+        - "9"
+  galaxy_tags:
+    - kubernetes
+    - rke2
+    - container
+    - orchestration
+    - cloud-native
+
+dependencies: []

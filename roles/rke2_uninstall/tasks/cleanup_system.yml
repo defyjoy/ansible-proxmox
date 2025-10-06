@@ -1,0 +1,57 @@
+---
+- name: Remove RKE2 users
+  user:
+    name: "{{ item }}"
+    state: absent
+    remove: yes
+  loop: "{{ rke2_uninstall_users | default(['rke2']) }}"
+  ignore_errors: true
+
+- name: Remove RKE2 groups
+  group:
+    name: "{{ item }}"
+    state: absent
+  loop: "{{ rke2_uninstall_groups | default(['rke2']) }}"
+  ignore_errors: true
+
+- name: Remove RKE2 systemd service files
+  file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "/etc/systemd/system/rke2-server.service"
+    - "/etc/systemd/system/rke2-agent.service"
+  ignore_errors: true
+
+- name: Reload systemd daemon
+  systemd:
+    daemon_reload: yes
+
+- name: Reset failed systemd services
+  shell: |
+    systemctl reset-failed rke2-server || true
+    systemctl reset-failed rke2-agent || true
+  ignore_errors: true
+
+- name: Clean package cache
+  package:
+    name: "*"
+    state: absent
+  ignore_errors: true
+  when: ansible_os_family == "Debian"
+
+- name: Clean yum cache
+  shell: |
+    yum clean all
+  ignore_errors: true
+  when: ansible_os_family == "RedHat"
+
+- name: Remove temporary files
+  file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "/tmp/rke2*"
+    - "/tmp/kube*"
+    - "/tmp/containerd*"
+  ignore_errors: true

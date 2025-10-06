@@ -1,0 +1,198 @@
+---
+- name: Debug RKE2 Cluster Issues
+  hosts: rke2_masters[0]
+  become: true
+  gather_facts: true
+  vars_files:
+    - ../group_vars/all.yml
+  tasks:
+    - name: Set KUBECONFIG environment variable
+      set_fact:
+        kubeconfig_path: /etc/rancher/rke2/rke2.yaml
+
+    - name: Check RKE2 service status
+      systemd:
+        name: rke2-server
+      register: rke2_service_status
+
+    - name: Display RKE2 service status
+      debug:
+        msg: |
+          RKE2 Server Service Status:
+          - Active: {{ rke2_service_status.status.ActiveState }}
+          - Sub: {{ rke2_service_status.status.SubState }}
+          - Loaded: {{ rke2_service_status.status.LoadState }}
+
+    - name: Check RKE2 server logs for errors
+      shell: |
+        journalctl -u rke2-server --since '10 minutes ago' --no-pager | grep -i -E '(error|fail|panic|cni|canal)' | tail -20
+      register: rke2_logs
+      failed_when: false
+
+    - name: Display RKE2 error logs
+      debug:
+        msg: "{{ rke2_logs.stdout_lines }}"
+      when: rke2_logs.stdout_lines | length > 0
+
+    - name: Check node status
+      shell: |
+        KUBECONFIG={{ kubeconfig_path }} /var/lib/rancher/rke2/bin/kubectl get nodes -o wide
+      register: node_status
+
+    - name: Display node status
+      debug:
+        msg: "{{ node_status.stdout_lines }}"
+
+    - name: Check detailed node information
+      shell: |
+        KUBECONFIG={{ kubeconfig_path }} /var/lib/rancher/rke2/bin/kubectl describe node {{ inventory_hostname }}
+      register: node_details
+
+    - name: Display node details
+      debug:
+        msg: "{{ node_details.stdout_lines }}"
+
+    - name: Check all pods status
+      shell: |
+        KUBECONFIG={{ kubeconfig_path }} /var/lib/rancher/rke2/bin/kubectl get pods --all-namespaces -o wide
+      register: pods_status
+
+    - name: Display pods status
+      debug:
+        msg: "{{ pods_status.stdout_lines }}"
+
+    - name: Check CNI pods specifically
+      shell: |
+        KUBECONFIG={{ kubeconfig_path }} /var/lib/rancher/rke2/bin/kubectl get pods -n kube-system -l k8s-app=canal -o wide
+      register: cni_pods
+
+    - name: Display CNI pods status
+      debug:
+        msg: "{{ cni_pods.stdout_lines }}"
+
+    - name: Check CNI pod events
+      shell: |
+        KUBECONFIG={{ kubeconfig_path }} /var/lib/rancher/rke2/bin/kubectl get events -n kube-system --sort-by='.lastTimestamp' | tail -15
+      register: cni_events
+
+    - name: Display CNI pod events
+      debug:
+        msg: "{{ cni_events.stdout_lines }}"
+
+    - name: Describe CNI pods in detail
+      shell: |
+        KUBECONFIG={{ kubeconfig_path }} /var/lib/rancher/rke2/bin/kubectl describe pod -n kube-system -l k8s-app=canal
+      register: cni_pod_details
+
+    - name: Display CNI pod details
+      debug:
+        msg: "{{ cni_pod_details.stdout_lines }}"
+
+    - name: Check node resources
+      shell: |
+        KUBECONFIG={{ kubeconfig_path }} /var/lib/rancher/rke2/bin/kubectl describe node {{ inventory_hostname }} | grep -E '(Capacity|Allocatable|Requests|Limits)'
+      register: node_resources
+
+    - name: Display node resources
+      debug:
+        msg: "{{ node_resources.stdout_lines }}"
+
+    - name: Check node conditions
+      shell: |
+        KUBECONFIG={{ kubeconfig_path }} /var/lib/rancher/rke2/bin/kubectl describe node {{ inventory_hostname }} | grep -A 10 'Conditions:'
+      register: node_conditions
+
+    - name: Display node conditions
+      debug:
+        msg: "{{ node_conditions.stdout_lines }}"
+
+    - name: Check if node has taints
+      shell: |
+        KUBECONFIG={{ kubeconfig_path }} /var/lib/rancher/rke2/bin/kubectl describe node {{ inventory_hostname }} | grep -i taint
+      register: node_taints
+
+    - name: Display node taints
+      debug:
+        msg: "{{ node_taints.stdout_lines }}"
+
+    - name: Check container runtime status
+      shell: |
+        systemctl status containerd --no-pager
+      register: containerd_status
+
+    - name: Display containerd status
+      debug:
+        msg: "{{ containerd_status.stdout_lines }}"
+
+    - name: Check system resources
+      shell: |
+        echo "=== Memory Usage ===" && free -h && echo "=== Disk Usage ===" && df -h && echo "=== CPU Info ===" && nproc && echo "=== Load Average ===" && uptime
+      register: system_resources
+
+    - name: Display system resources
+      debug:
+        msg: "{{ system_resources.stdout_lines }}"
+
+    - name: Check network connectivity
+      shell: |
+        echo "=== DNS Resolution ===" && nslookup kubernetes.default.svc.cluster.local && echo "=== Container Registry Access ===" && curl -I https://registry.k8s.io --connect-timeout 10
+      register: network_check
+      failed_when: false
+
+    - name: Display network check results
+      debug:
+        msg: "{{ network_check.stdout_lines }}"
+
+    - name: Check RKE2 configuration
+      shell: |
+        cat /etc/rancher/rke2/config.yaml
+      register: rke2_config
+
+    - name: Display RKE2 configuration
+      debug:
+        msg: "{{ rke2_config.stdout_lines }}"
+
+    - name: Check if CNI images are available
+      shell: |
+        crictl images | grep -E '(canal|calico|flannel)'
+      register: cni_images
+
+    - name: Display CNI images
+      debug:
+        msg: "{{ cni_images.stdout_lines }}"
+
+    - name: Check container runtime images
+      shell: |
+        crictl images | head -20
+      register: all_images
+
+    - name: Display available images
+      debug:
+        msg: "{{ all_images.stdout_lines }}"
+
+    - name: Summary and recommendations
+      debug:
+        msg: |
+          ========================================
+          DEBUG SUMMARY
+          ========================================
+          
+          Common issues and solutions:
+          
+          1. If CNI pods are Pending:
+             - Check node resources (CPU/Memory)
+             - Remove node taints if present
+             - Verify container registry access
+             - Check for image pull issues
+          
+          2. If node is NotReady:
+             - CNI not initialized (wait or restart RKE2)
+             - Insufficient resources
+             - Network connectivity issues
+          
+          3. Quick fixes to try:
+             - Remove taints: kubectl taint nodes {{ inventory_hostname }} node-role.kubernetes.io/control-plane:NoSchedule- --overwrite
+             - Restart RKE2: sudo systemctl restart rke2-server
+             - Check logs: sudo journalctl -u rke2-server -f
+          
+          ========================================
