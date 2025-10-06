@@ -25,4 +25,5 @@
   systemd:
     name: NetworkManager
     state: reloaded
+  ignore_errors: true
 

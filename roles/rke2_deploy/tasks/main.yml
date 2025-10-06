@@ -227,6 +227,12 @@
     owner: root
     group: root
 
+- name: Check if NetworkManager is available
+  systemd:
+    name: NetworkManager
+  register: networkmanager_check
+  ignore_errors: true
+
 - name: Configure NetworkManager to ignore RKE2 interfaces
   copy:
     content: |
@@ -235,6 +241,7 @@
     dest: "/etc/NetworkManager/conf.d/rke2-canal.conf"
     mode: '0644'
   notify: reload networkmanager
+  when: networkmanager_check.status is defined
 
 - name: Ensure CNI configuration directory exists
   file:
