@@ -14,7 +14,9 @@ rke2_server_args:
   - "--cluster-cidr={{ rke2_cluster_cidr }}"
   - "--service-cidr={{ rke2_service_cidr }}"
   - "--cluster-dns={{ rke2_cluster_dns }}"
-  - "--disable={{ rke2_disable_components }}"
+{% for component in rke2_disable_components %}
+  - "--disable={{ component }}"
+{% endfor %}
   - "--kube-apiserver-arg=audit-log-maxage=30"
   - "--kube-apiserver-arg=audit-log-maxbackup=3"
   - "--kube-apiserver-arg=audit-log-maxsize=100"

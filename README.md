@@ -80,7 +80,21 @@ task provision
 ansible-playbook -i inventory/hosts.yml playbooks/deploy-rke2.yml --ask-vault-pass
 ```
 
-### 6. Access the Cluster
+### 6. Destroy the Cluster (When Needed)
+```bash
+# Complete destruction (VMs + RKE2)
+ansible-playbook -i inventory/hosts.yml playbooks/destroy-everything.yml --ask-vault-pass
+
+# Destroy VMs only (keep RKE2)
+ansible-playbook -i inventory/hosts.yml playbooks/destroy-vms-only.yml --ask-vault-pass
+
+# Uninstall RKE2 only (keep VMs)
+ansible-playbook -i inventory/hosts.yml playbooks/uninstall-rke2.yml --ask-vault-pass
+```
+
+See [DESTROY.md](DESTROY.md) for comprehensive destruction options and safety information.
+
+### 7. Access the Cluster
 ```bash
 # SSH to first master node
 ssh -i ~/.ssh/proxmox ubuntu@192.168.68.100
@@ -132,6 +146,26 @@ proxmox_network_bridge: "vmbr0"
 vm_network_gateway: "192.168.68.1"
 vm_network_dns: "8.8.8.8"
 ```
+
+## Available Playbooks
+
+### Provisioning Playbooks
+- **`provision-vms.yml`** - Create VMs in Proxmox
+- **`setup-cloud-init-template.yml`** - Setup Ubuntu cloud-init template
+
+### Deployment Playbooks
+- **`deploy-rke2-cluster.yml`** - Complete cluster deployment (VMs + RKE2)
+- **`deploy-rke2.yml`** - Deploy RKE2 on existing VMs
+
+### Destruction Playbooks
+- **`destroy-everything.yml`** - Complete cluster destruction (VMs + RKE2)
+- **`destroy-vms-only.yml`** - Destroy VMs only (keep RKE2)
+- **`destroy-cluster.yml`** - Legacy VM destruction
+- **`uninstall-rke2.yml`** - Uninstall RKE2 only (keep VMs)
+
+### Utility Playbooks
+- **`debug-cluster.yml`** - Debug cluster issues
+- **`fix-cluster-issues.yml`** - Fix common cluster problems
 
 ## Architecture
 

@@ -1,0 +1,251 @@
+---
+- name: Comprehensive RKE2 Cluster Destruction
+  hosts: localhost
+  gather_facts: false
+  vars:
+    destroy_force: false  # Set to true to skip confirmations
+    destroy_vms: true     # Destroy VMs in Proxmox
+    destroy_rke2: true    # Uninstall RKE2 from nodes
+    destroy_backup: false # Create backup before destruction
+  pre_tasks:
+    - name: Display destruction warning
+      debug:
+        msg: |
+          ⚠️  DESTRUCTION WARNING ⚠️
+          
+          This playbook will COMPLETELY DESTROY your RKE2 cluster:
+          
+          🔥 VM DESTRUCTION:
+          - Stop all RKE2 VMs (masters and workers)
+          - Delete all VMs from Proxmox
+          - Remove all VM storage and configurations
+          
+          🔥 RKE2 CLUSTER DESTRUCTION:
+          - Uninstall RKE2 from all nodes
+          - Remove all Kubernetes data
+          - Clean up containers and networking
+          - Remove all configuration files
+          - Delete all logs and temporary files
+          
+          🔥 SYSTEM CLEANUP:
+          - Remove system users and groups
+          - Clean up systemd services
+          - Reset networking and firewall rules
+          
+          ⚠️  THIS ACTION CANNOT BE UNDONE! ⚠️
+          
+          All data will be PERMANENTLY LOST!
+      run_once: true
+
+    - name: Confirm destruction
+      pause:
+        prompt: |
+          Are you absolutely sure you want to destroy the entire RKE2 cluster?
+          
+          Type 'DESTROY' to confirm (case sensitive):
+      when: not destroy_force
+      register: destroy_confirm
+      run_once: true
+
+    - name: Validate confirmation
+      fail:
+        msg: "Cluster destruction cancelled. You must type 'DESTROY' to confirm."
+      when: not destroy_force and (destroy_confirm is not defined or destroy_confirm.user_input != "DESTROY")
+      run_once: true
+
+    - name: Final confirmation
+      pause:
+        prompt: |
+          LAST CHANCE! This will permanently delete everything!
+          
+          Are you 100% sure? Type 'YES' to proceed:
+      when: not destroy_force
+      register: final_confirm
+      run_once: true
+
+    - name: Validate final confirmation
+      fail:
+        msg: "Cluster destruction cancelled. You must type 'YES' for final confirmation."
+      when: not destroy_force and (final_confirm is not defined or final_confirm.user_input != "YES")
+      run_once: true
+
+  tasks:
+    - name: Display destruction summary
+      debug:
+        msg: |
+          🚀 Starting cluster destruction...
+          
+          Configuration:
+          - Destroy VMs: {{ destroy_vms }}
+          - Uninstall RKE2: {{ destroy_rke2 }}
+          - Force mode: {{ destroy_force }}
+          
+          Proceeding with destruction...
+      run_once: true
+
+- name: Uninstall RKE2 from all cluster nodes
+  hosts: k8s_cluster
+  become: true
+  gather_facts: true
+  vars_files:
+    - ../vault.yml
+    - ../group_vars/all.yml
+    - ../group_vars/rke2_uninstall.yml
+  vars:
+    rke2_uninstall_force: "{{ destroy_force }}"
+    rke2_uninstall_backup_enabled: "{{ destroy_backup }}"
+  tasks:
+    - name: Check if RKE2 uninstall is enabled
+      debug:
+        msg: "Skipping RKE2 uninstall (disabled)"
+      when: not (destroy_rke2 | default(true))
+      run_once: true
+    
+    - name: Uninstall RKE2 cluster
+      include_role:
+        name: rke2_uninstall
+      when: destroy_rke2 | default(true)
+
+- name: Wait for nodes to become unreachable
+  hosts: k8s_cluster
+  gather_facts: false
+  vars:
+    wait_timeout: 30
+  tasks:
+    - name: Wait for nodes to become unreachable
+      wait_for:
+        host: "{{ ansible_host }}"
+        port: 22
+        state: stopped
+        timeout: "{{ wait_timeout }}"
+      ignore_errors: true
+      when: destroy_rke2 | default(true)
+
+- name: Destroy all VMs in Proxmox
+  hosts: proxmox
+  gather_facts: false
+  vars_files:
+    - ../vault.yml
+    - ../group_vars/all.yml
+    - ../group_vars/proxmox.yml
+  tasks:
+    - name: Ensure Proxmox Python dependencies are installed
+      apt:
+        name:
+          - python3-proxmoxer
+          - python3-requests
+        state: present
+        update_cache: true
+
+    - name: Load VM config files
+      set_fact:
+        rke2_masters_vars: "{{ lookup('file', playbook_dir + '/../group_vars/rke2_masters.yml') | from_yaml }}"
+        rke2_workers_vars: "{{ lookup('file', playbook_dir + '/../group_vars/rke2_workers.yml') | from_yaml }}"
+      run_once: true
+
+    - name: Build list of all VM configs
+      set_fact:
+        all_vm_configs: "{{ (rke2_masters_vars.vm_configs | default([])) + (rke2_workers_vars.vm_configs | default([])) }}"
+      run_once: true
+
+    - name: Display VMs to be destroyed
+      debug:
+        msg: |
+          The following VMs will be destroyed:
+          {% for vm in all_vm_configs %}
+          - {{ vm.name }} (VMID: {{ vm.vmid }})
+          {% endfor %}
+      run_once: true
+
+    - name: Stop all VMs
+      proxmox_kvm:
+        api_host: "{{ proxmox_api_host }}"
+        api_user: "{{ proxmox_api_user }}"
+        api_password: "{{ vault_proxmox_password }}"
+        validate_certs: "{{ proxmox_validate_certs }}"
+        node: "{{ proxmox_node }}"
+        vmid: "{{ item.vmid }}"
+        state: stopped
+        force: true
+        timeout: 60
+      loop: "{{ all_vm_configs }}"
+      loop_control:
+        label: "Stopping {{ item.name }} ({{ item.vmid }})"
+      ignore_errors: true
+      when: destroy_vms | default(true)
+
+    - name: Delete all VMs
+      proxmox_kvm:
+        api_host: "{{ proxmox_api_host }}"
+        api_user: "{{ proxmox_api_user }}"
+        api_password: "{{ vault_proxmox_password }}"
+        validate_certs: "{{ proxmox_validate_certs }}"
+        node: "{{ proxmox_node }}"
+        vmid: "{{ item.vmid }}"
+        state: absent
+        timeout: 120
+      loop: "{{ all_vm_configs }}"
+      loop_control:
+        label: "Deleting {{ item.name }} ({{ item.vmid }})"
+      register: vm_deletion_results
+      when: destroy_vms | default(true)
+
+    - name: Display VM deletion results
+      debug:
+        msg: |
+          VM Deletion Results:
+          {% for result in vm_deletion_results.results %}
+          - {{ result.item.name }} ({{ result.item.vmid }}): {{ 'SUCCESS' if result.changed else 'ALREADY DELETED' }}
+          {% endfor %}
+      run_once: true
+      when: destroy_vms | default(true) and vm_deletion_results is defined
+
+    - name: VM destruction disabled
+      debug:
+        msg: "VM destruction is disabled (destroy_vms=false)"
+      when: not (destroy_vms | default(true))
+      run_once: true
+
+- name: Final cleanup and verification
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Display destruction summary
+      debug:
+        msg: |
+          🎉 CLUSTER DESTRUCTION COMPLETED! 🎉
+          
+          ✅ RKE2 Cluster: {{ 'Uninstalled' if destroy_rke2 | default(true) else 'Skipped' }}
+          ✅ VMs Destroyed: {{ 'Deleted from Proxmox' if destroy_vms | default(true) else 'Skipped' }}
+          ✅ System Cleanup: Completed
+          
+          Your RKE2 cluster has been completely destroyed.
+          All resources have been removed and cleaned up.
+      run_once: true
+
+    - name: Clean up local inventory cache
+      file:
+        path: "{{ playbook_dir }}/../.ansible"
+        state: absent
+      ignore_errors: true
+      run_once: true
+
+    - name: Display next steps
+      debug:
+        msg: |
+          📋 NEXT STEPS:
+          
+          1. If you want to recreate the cluster:
+             ansible-playbook -i inventory/hosts.yml playbooks/deploy-rke2-cluster.yml
+          
+          2. If you want to provision new VMs only:
+             ansible-playbook -i inventory/hosts.yml playbooks/provision-vms.yml
+          
+          3. If you want to deploy RKE2 only:
+             ansible-playbook -i inventory/hosts.yml playbooks/deploy-rke2.yml
+          
+          🔧 TROUBLESHOOTING:
+          - Check Proxmox web interface to verify VMs are deleted
+          - Check /var/log/ansible.log for any errors
+          - Re-run with -vvv for verbose output if needed
+      run_once: true

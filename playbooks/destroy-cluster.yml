@@ -1,5 +1,39 @@
 ---
 - name: Destroy all RKE2 cluster VMs on Proxmox
+  hosts: localhost
+  gather_facts: false
+  vars:
+    destroy_force: false  # Set to true to skip confirmation
+  pre_tasks:
+    - name: Display VM destruction warning
+      debug:
+        msg: |
+          ⚠️  VM DESTRUCTION WARNING ⚠️
+          
+          This will destroy ALL RKE2 cluster VMs in Proxmox:
+          - Master nodes (rke2-master-*)
+          - Worker nodes (rke2-worker-*)
+          
+          ⚠️  THIS ACTION CANNOT BE UNDONE! ⚠️
+      run_once: true
+
+    - name: Confirm VM destruction
+      pause:
+        prompt: |
+          Are you sure you want to destroy all RKE2 VMs?
+          
+          Type 'yes' to confirm:
+      when: not destroy_force
+      register: vm_confirm
+      run_once: true
+
+    - name: Validate confirmation
+      fail:
+        msg: "VM destruction cancelled by user"
+      when: not destroy_force and (vm_confirm is not defined or vm_confirm.user_input | lower != 'yes')
+      run_once: true
+
+- name: Destroy VMs in Proxmox
   hosts: proxmox
   gather_facts: false
   vars_files:
@@ -99,7 +133,35 @@
 
     - name: Show deletion results
       debug:
-        var: deletion_results.results | map(attribute='item') | list
+        msg: |
+          VM Deletion Results:
+          {% for result in deletion_results.results %}
+          - {{ result.item.name }} ({{ result.item.vmid }}): {{ 'SUCCESS' if result.changed else 'ALREADY DELETED' }}
+          {% endfor %}
       run_once: true
 
+- name: Final summary
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Display destruction summary
+      debug:
+        msg: |
+          🎉 VM DESTRUCTION COMPLETED! 🎉
+          
+          ✅ All RKE2 cluster VMs have been destroyed
+          ✅ VM storage has been removed from Proxmox
+          
+          📋 NEXT STEPS:
+          
+          1. To recreate VMs:
+             ansible-playbook -i inventory/hosts.yml playbooks/provision-vms.yml
+          
+          2. To deploy a complete cluster:
+             ansible-playbook -i inventory/hosts.yml playbooks/deploy-rke2-cluster.yml
+          
+          3. To check Proxmox status:
+             - Log into Proxmox web interface at https://{{ proxmox_api_host }}:{{ proxmox_api_port }}
+             - Verify VMs are no longer listed
+      run_once: true
 

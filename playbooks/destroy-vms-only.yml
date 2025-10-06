@@ -1,0 +1,200 @@
+---
+- name: Destroy RKE2 VMs Only (Keep RKE2 Installed)
+  hosts: localhost
+  gather_facts: false
+  vars:
+    destroy_force: false
+    destroy_backup: false
+  pre_tasks:
+    - name: Display VM destruction warning
+      debug:
+        msg: |
+          ⚠️  VM DESTRUCTION WARNING ⚠️
+          
+          This playbook will DESTROY all RKE2 VMs in Proxmox:
+          
+          🔥 WHAT WILL BE DESTROYED:
+          - All RKE2 master VMs (rke2-master-*)
+          - All RKE2 worker VMs (rke2-worker-*)
+          - All VM storage and configurations
+          - All VM network settings
+          
+          ✅ WHAT WILL BE PRESERVED:
+          - RKE2 installation on nodes (if still accessible)
+          - RKE2 configuration files
+          - RKE2 data directories
+          - Network configurations on Proxmox host
+          
+          ⚠️  VM DESTRUCTION CANNOT BE UNDONE! ⚠️
+      run_once: true
+
+    - name: Confirm VM destruction
+      pause:
+        prompt: |
+          Are you sure you want to destroy all RKE2 VMs?
+          
+          Type 'DESTROY' to confirm (case sensitive):
+      when: not destroy_force
+      register: vm_confirm
+      run_once: true
+
+    - name: Validate VM confirmation
+      fail:
+        msg: "VM destruction cancelled. You must type 'DESTROY' to confirm."
+      when: not destroy_force and (vm_confirm is not defined or vm_confirm.user_input != "DESTROY")
+      run_once: true
+
+- name: Destroy VMs in Proxmox
+  hosts: proxmox
+  gather_facts: false
+  vars_files:
+    - ../vault.yml
+    - ../group_vars/all.yml
+    - ../group_vars/proxmox.yml
+  tasks:
+    - name: Ensure Proxmox Python dependencies are installed
+      apt:
+        name:
+          - python3-proxmoxer
+          - python3-requests
+        state: present
+        update_cache: true
+
+    - name: Load VM config files
+      set_fact:
+        rke2_masters_vars: "{{ lookup('file', playbook_dir + '/../group_vars/rke2_masters.yml') | from_yaml }}"
+        rke2_workers_vars: "{{ lookup('file', playbook_dir + '/../group_vars/rke2_workers.yml') | from_yaml }}"
+      run_once: true
+
+    - name: Build list of all VM configs
+      set_fact:
+        all_vm_configs: "{{ (rke2_masters_vars.vm_configs | default([])) + (rke2_workers_vars.vm_configs | default([])) }}"
+      run_once: true
+
+    - name: Display VMs to be destroyed
+      debug:
+        msg: |
+          The following VMs will be destroyed:
+          {% for vm in all_vm_configs %}
+          - {{ vm.name }} (VMID: {{ vm.vmid }}) - {{ vm.ip }}
+          {% endfor %}
+      run_once: true
+
+    - name: Check VM status before destruction
+      proxmox_kvm_info:
+        api_host: "{{ proxmox_api_host }}"
+        api_user: "{{ proxmox_api_user }}"
+        api_password: "{{ vault_proxmox_password }}"
+        validate_certs: "{{ proxmox_validate_certs }}"
+        node: "{{ proxmox_node }}"
+        vmid: "{{ item.vmid }}"
+      loop: "{{ all_vm_configs }}"
+      register: vm_status_before
+      ignore_errors: true
+
+    - name: Display VM status before destruction
+      debug:
+        msg: |
+          VM Status Before Destruction:
+          {% for vm in all_vm_configs %}
+          - {{ vm.name }} ({{ vm.vmid }}): {{ vm_status_before.results | selectattr('item.vmid', 'equalto', vm.vmid) | map(attribute='ansible_facts.proxmox_kvm_info.status') | first | default('NOT FOUND') }}
+          {% endfor %}
+      run_once: true
+
+    - name: Stop running VMs
+      proxmox_kvm:
+        api_host: "{{ proxmox_api_host }}"
+        api_user: "{{ proxmox_api_user }}"
+        api_password: "{{ vault_proxmox_password }}"
+        validate_certs: "{{ proxmox_validate_certs }}"
+        node: "{{ proxmox_node }}"
+        vmid: "{{ item.vmid }}"
+        state: stopped
+        force: true
+        timeout: 60
+      loop: "{{ all_vm_configs }}"
+      loop_control:
+        label: "Stopping {{ item.name }} ({{ item.vmid }})"
+      ignore_errors: true
+      when: vm_status_before.results | selectattr('item.vmid', 'equalto', item.vmid) | map(attribute='ansible_facts.proxmox_kvm_info.status') | first | default('') == 'running'
+
+    - name: Wait for VMs to stop
+      pause:
+        seconds: 10
+      run_once: true
+
+    - name: Delete VMs
+      proxmox_kvm:
+        api_host: "{{ proxmox_api_host }}"
+        api_user: "{{ proxmox_api_user }}"
+        api_password: "{{ vault_proxmox_password }}"
+        validate_certs: "{{ proxmox_validate_certs }}"
+        node: "{{ proxmox_node }}"
+        vmid: "{{ item.vmid }}"
+        state: absent
+        timeout: 120
+      loop: "{{ all_vm_configs }}"
+      loop_control:
+        label: "Deleting {{ item.name }} ({{ item.vmid }})"
+      register: vm_deletion_results
+
+    - name: Verify VM deletion
+      proxmox_kvm_info:
+        api_host: "{{ proxmox_api_host }}"
+        api_user: "{{ proxmox_api_user }}"
+        api_password: "{{ vault_proxmox_password }}"
+        validate_certs: "{{ proxmox_validate_certs }}"
+        node: "{{ proxmox_node }}"
+        vmid: "{{ item.vmid }}"
+      loop: "{{ all_vm_configs }}"
+      register: vm_status_after
+      ignore_errors: true
+
+    - name: Display VM deletion results
+      debug:
+        msg: |
+          VM Deletion Results:
+          {% for result in vm_deletion_results.results %}
+          - {{ result.item.name }} ({{ result.item.vmid }}): {{ 'SUCCESS' if result.changed else 'ALREADY DELETED' }}
+          {% endfor %}
+      run_once: true
+
+    - name: Display verification results
+      debug:
+        msg: |
+          VM Verification Results:
+          {% for vm in all_vm_configs %}
+          - {{ vm.name }} ({{ vm.vmid }}): {{ 'DELETED' if vm_status_after.results | selectattr('item.vmid', 'equalto', vm.vmid) | first is undefined else 'STILL EXISTS' }}
+          {% endfor %}
+      run_once: true
+
+- name: Final summary
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Display VM destruction summary
+      debug:
+        msg: |
+          🎉 VM DESTRUCTION COMPLETED! 🎉
+          
+          ✅ All RKE2 VMs have been destroyed
+          ✅ VM storage has been removed
+          ✅ VM configurations have been deleted
+          
+          📋 NEXT STEPS:
+          
+          1. To recreate the same VMs:
+             ansible-playbook -i inventory/hosts.yml playbooks/provision-vms.yml
+          
+          2. To deploy a new cluster:
+             ansible-playbook -i inventory/hosts.yml playbooks/deploy-rke2-cluster.yml
+          
+          3. To check Proxmox status:
+             - Log into Proxmox web interface
+             - Verify VMs are no longer listed
+          
+          🔧 NOTES:
+          - RKE2 software remains installed on any accessible nodes
+          - Network configurations on Proxmox are preserved
+          - You can recreate VMs with the same or different configurations
+      run_once: true

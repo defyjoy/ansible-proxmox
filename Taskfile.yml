@@ -13,102 +13,150 @@ tasks:
         echo "RKE2 Proxmox Deployment Commands"
         echo "================================="
         echo ""
-        echo "Setup Commands:"
+        echo "🚀 Setup Commands:"
         echo "  task setup            # Run initial setup script"
         echo "  task install          # Install Ansible dependencies"
         echo ""
-        echo "Deployment Commands:"
+        echo "📦 Deployment Commands:"
         echo "  task setup-template   # Setup Ubuntu Cloud-Init template"
         echo "  task provision        # Provision VMs in Proxmox"
         echo "  task deploy           # Deploy RKE2 cluster"
         echo "  task deploy-cluster   # Deploy complete RKE2 cluster (template + provision + deploy)"
         echo "  task full-deploy      # Provision VMs and deploy cluster"
         echo ""
-        echo "Management Commands:"
+        echo "⚙️  Management Commands:"
         echo "  task status           # Check cluster status"
         echo "  task test             # Test cluster connectivity"
         echo "  task backup           # Create etcd backup"
+        echo "  task debug            # Debug cluster issues"
+        echo "  task fix              # Fix common cluster issues"
         echo ""
-        echo "Cleanup Commands:"
+        echo "🔥 DESTRUCTION Commands:"
+        echo "  task destroy-all      # Complete cluster destruction (VMs + RKE2)"
+        echo "  task destroy-vms      # Destroy VMs only (keep RKE2)"
+        echo "  task destroy-rke2     # Uninstall RKE2 only (keep VMs)"
+        echo "  task destroy-legacy   # Legacy VM destruction"
+        echo "  task destroy-force    # Force complete destruction (no confirmations)"
+        echo ""
+        echo "🧹 Cleanup Commands (Legacy):"
         echo "  task clean            # Run cleanup script"
         echo "  task clean-cluster    # Clean RKE2 cluster only"
         echo "  task clean-vms        # Clean VMs only"
         echo ""
-        echo "Utility Commands:"
+        echo "🛠️  Utility Commands:"
         echo "  task vault-edit       # Edit Ansible vault"
         echo "  task vault-view       # View Ansible vault"
         echo "  task inventory        # Show inventory"
         echo ""
-        echo "Development Commands:"
+        echo "🔧 Development Commands:"
         echo "  task lint             # Lint playbooks"
         echo "  task check            # Syntax check playbooks"
 
   setup:
-    desc: Run initial setup script
+    desc: 🚀 Run initial setup script
     cmds:
       - ./scripts/setup.sh
 
   install:
-    desc: Install Ansible dependencies
+    desc: 📦 Install Ansible dependencies
     cmds:
       - ansible-galaxy collection install -r requirements.yml
 
   setup-template:
-    desc: Setup Ubuntu Cloud-Init template
+    desc: 📋 Setup Ubuntu Cloud-Init template
     cmds:
       - ansible-playbook -i inventory/hosts.yml playbooks/setup-cloud-init-template.yml --ask-vault-password
 
   provision:
-    desc: Provision VMs in Proxmox
+    desc: 🖥️  Provision VMs in Proxmox
     cmds:
       - ansible-playbook -i inventory/hosts.yml playbooks/provision-vms.yml --ask-vault-password
 
   deploy-cluster:
-    desc: Deploy complete RKE2 cluster (template + provision + deploy)
+    desc: 🚀 Deploy complete RKE2 cluster (template + provision + deploy)
     cmds:
       - ansible-playbook -i inventory/hosts.yml playbooks/deploy-rke2-cluster.yml --ask-vault-password
 
   deploy:
-    desc: Deploy RKE2 cluster
+    desc: ⚙️  Deploy RKE2 cluster
     cmds:
       - ansible-playbook -i inventory/hosts.yml playbooks/deploy-rke2.yml --ask-vault-pass
 
   full-deploy:
-    desc: Provision VMs and deploy cluster
+    desc: 🎯 Provision VMs and deploy cluster
     deps: [provision, deploy]
     cmds:
       - echo "Full deployment completed!"
 
   status:
-    desc: Check cluster status
+    desc: 📊 Check cluster status
     cmds:
       - ansible rke2_masters -i inventory/hosts.yml -m shell -a "kubectl get nodes" --ask-vault-pass
 
   test:
-    desc: Test cluster connectivity
+    desc: 🧪 Test cluster connectivity
     cmds:
       - ansible rke2_masters -i inventory/hosts.yml -m shell -a "kubectl get pods --all-namespaces" --ask-vault-pass
 
   backup:
-    desc: Create etcd backup
+    desc: 💾 Create etcd backup
     cmds:
       - ansible rke2_masters -i inventory/hosts.yml -m shell -a "sudo rke2 etcd-snapshot save --name backup-$(date +%Y%m%d-%H%M%S)" --ask-vault-pass
 
+  debug:
+    desc: 🐛 Debug cluster issues
+    cmds:
+      - ansible-playbook -i inventory/hosts.yml playbooks/debug-cluster.yml --ask-vault-pass
+
+  fix:
+    desc: 🔧 Fix common cluster issues
+    cmds:
+      - ansible-playbook -i inventory/hosts.yml playbooks/fix-cluster-issues.yml --ask-vault-pass
+
+  # 🔥 DESTRUCTION COMMANDS 🔥
+  destroy-all:
+    desc: 💥 Complete cluster destruction (VMs + RKE2) - INTERACTIVE
+    cmds:
+      - ansible-playbook -i inventory/hosts.yml playbooks/destroy-everything.yml --ask-vault-pass
+
+  destroy-vms:
+    desc: 🖥️💥 Destroy VMs only (keep RKE2) - INTERACTIVE
+    cmds:
+      - ansible-playbook -i inventory/hosts.yml playbooks/destroy-vms-only.yml --ask-vault-pass
+
+  destroy-rke2:
+    desc: ⚙️💥 Uninstall RKE2 only (keep VMs) - INTERACTIVE
+    cmds:
+      - ansible-playbook -i inventory/hosts.yml playbooks/uninstall-rke2.yml --ask-vault-pass
+
+  destroy-legacy:
+    desc: 🗑️ Legacy VM destruction - INTERACTIVE
+    cmds:
+      - ansible-playbook -i inventory/hosts.yml playbooks/destroy-cluster.yml --ask-vault-pass
+
+  destroy-force:
+    desc: ⚠️💥 Force complete destruction (NO CONFIRMATIONS) - DANGEROUS!
+    cmds:
+      - echo 'WARNING - This will destroy everything without confirmations!'
+      - ansible-playbook -i inventory/hosts.yml playbooks/destroy-everything.yml -e "destroy_force=true" --ask-vault-pass
+
   clean:
-    desc: Run cleanup script
+    desc: 🧹 Run cleanup script
     cmds:
       - ./scripts/cleanup.sh
 
   clean-cluster:
-    desc: Clean RKE2 cluster only
+    desc: 🧹⚙️ Clean RKE2 cluster only (legacy - use destroy-rke2 instead)
     cmds:
+      - echo 'WARNING - Consider using task destroy-rke2 instead for safer cleanup'
       - ansible rke2_cluster -i inventory/hosts.yml -m systemd -a "name=rke2-server state=stopped enabled=no" --ask-vault-pass || true
       - ansible rke2_cluster -i inventory/hosts.yml -m systemd -a "name=rke2-agent state=stopped enabled=no" --ask-vault-pass || true
       - ansible rke2_cluster -i inventory/hosts.yml -m shell -a "rm -rf /var/lib/rancher/rke2 /etc/rancher/rke2 /usr/local/bin/rke2 /usr/local/bin/kubectl" --ask-vault-pass || true
 
   clean-vms:
-    desc: Clean VMs only
+    desc: 🧹🖥️ Clean VMs only (legacy - use destroy-vms instead)
     cmds:
+      - echo 'WARNING - Consider using task destroy-vms instead for safer VM destruction'
       - ansible proxmox -i inventory/hosts.yml -m proxmox_kvm -a "vmid=100 state=absent" --ask-vault-pass || true
       - ansible proxmox -i inventory/hosts.yml -m proxmox_kvm -a "vmid=101 state=absent" --ask-vault-pass || true
       - ansible proxmox -i inventory/hosts.yml -m proxmox_kvm -a "vmid=102 state=absent" --ask-vault-pass || true
@@ -117,33 +165,41 @@ tasks:
       - ansible proxmox -i inventory/hosts.yml -m proxmox_kvm -a "vmid=112 state=absent" --ask-vault-pass || true
 
   vault-edit:
-    desc: Edit Ansible vault
+    desc: 🔐 Edit Ansible vault
     cmds:
       - ansible-vault edit vault.yml
 
   vault-view:
-    desc: View Ansible vault
+    desc: 👁️ View Ansible vault
     cmds:
       - ansible-vault view vault.yml
 
   inventory:
-    desc: Show inventory
+    desc: 📋 Show inventory
     cmds:
       - ansible-inventory -i inventory/hosts.yml --list
 
   lint:
-    desc: Lint Ansible playbooks
+    desc: 🔍 Lint Ansible playbooks
     cmds:
       - ansible-lint playbooks/
 
   check:
-    desc: Syntax check Ansible playbooks
+    desc: ✅ Syntax check Ansible playbooks
     cmds:
+      - ansible-playbook -i inventory/hosts.yml playbooks/setup-cloud-init-template.yml --syntax-check
       - ansible-playbook -i inventory/hosts.yml playbooks/provision-vms.yml --syntax-check
       - ansible-playbook -i inventory/hosts.yml playbooks/deploy-rke2.yml --syntax-check
+      - ansible-playbook -i inventory/hosts.yml playbooks/deploy-rke2-cluster.yml --syntax-check
+      - ansible-playbook -i inventory/hosts.yml playbooks/destroy-everything.yml --syntax-check
+      - ansible-playbook -i inventory/hosts.yml playbooks/destroy-vms-only.yml --syntax-check
+      - ansible-playbook -i inventory/hosts.yml playbooks/uninstall-rke2.yml --syntax-check
+      - ansible-playbook -i inventory/hosts.yml playbooks/destroy-cluster.yml --syntax-check
+      - ansible-playbook -i inventory/hosts.yml playbooks/debug-cluster.yml --syntax-check
+      - ansible-playbook -i inventory/hosts.yml playbooks/fix-cluster-issues.yml --syntax-check
 
   docs:
-    desc: Show documentation hint
+    desc: 📚 Show documentation hint
     cmds:
       - echo "See README.md for detailed documentation"
 
