@@ -1,0 +1,12 @@
+---
+# VM Configuration for Masters (extracted from group_vars)
+vm_configs:
+  - name: "rke2-master-01"
+    vmid: 100
+    ip: "192.168.68.100"
+  - name: "rke2-master-02"
+    vmid: 101
+    ip: "192.168.68.101"
+  - name: "rke2-master-03"
+    vmid: 102
+    ip: "192.168.68.102"

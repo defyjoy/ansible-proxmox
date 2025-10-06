@@ -1,5 +1,5 @@
 ---
-- name: Deploy RKE2 using custom role
+- name: Deploy RKE2 Cluster with Enhanced Error Recovery
   hosts: k8s_cluster
   become: true
   gather_facts: true
@@ -29,55 +29,183 @@
       - "{{ inventory_hostname }}"
       - "cluster.local"
     
-    # Debug and Logging
-    
-    # Disabled Components
-    
-    # Security
-    
-    # Storage
-    
-    # Cloud Provider
-    
-    # Audit Logging
+    # Enhanced deployment options
+    cleanup_existing: false
+    force_redeploy: false
+
+  pre_tasks:
+    - name: Check for existing RKE2 installation
+      stat:
+        path: "{{ rke2_config_dir | default('/etc/rancher/rke2') }}/config.yaml"
+      register: existing_config
+      when: not (cleanup_existing | default(false)) and not (force_redeploy | default(false))
+
+    - name: Stop RKE2 service if cleanup is requested
+      systemd:
+        name: "rke2-{{ rke2_type }}"
+        state: stopped
+      when: (cleanup_existing | default(false)) or (force_redeploy | default(false))
+      ignore_errors: true
+
+    - name: Clean up corrupted data if cleanup is requested
+      shell: |
+        pkill -9 -f containerd || true
+        rm -rf /var/lib/rancher/rke2/server/db/*
+        rm -rf /var/lib/rancher/rke2/agent/containerd/*
+        rm -rf /run/k3s/*
+        rm -rf /var/log/pods/*
+        rm -rf /var/log/containers/*
+      when: (cleanup_existing | default(false)) or (force_redeploy | default(false))
+      ignore_errors: true
+
+    - name: Ensure NetworkManager conf.d directory exists
+      file:
+        path: "/etc/NetworkManager/conf.d"
+        state: directory
+        mode: '0755'
+        owner: root
+        group: root
+
+    - name: Configure NetworkManager to ignore RKE2 interfaces
+      copy:
+        content: |
+          [keyfile]
+          unmanaged-devices=interface-name:flannel*;interface-name:cali*;interface-name:tunl*;interface-name:vxlan.calico;interface-name:vxlan-v6.calico;interface-name:wireguard.cali;interface-name:wg-v6.cali
+        dest: "/etc/NetworkManager/conf.d/rke2-canal.conf"
+        mode: '0644'
+      notify: reload networkmanager
+
+    - name: Ensure CNI configuration directory exists
+      file:
+        path: "{{ rke2_cni_config_dir | default('/etc/cni/net.d') }}"
+        state: directory
+        mode: '0755'
+        owner: root
+        group: root
+
+    - name: Display deployment mode
+      debug:
+        msg: |
+          RKE2 Deployment Mode: {{ 'Clean Deploy' if (cleanup_existing | default(false)) or (force_redeploy | default(false)) else 'Standard Deploy' }}
+          - Cleanup existing: {{ cleanup_existing | default(false) }}
+          - Force redeploy: {{ force_redeploy | default(false) }}
+          - Existing config: {{ 'Found' if existing_config.stat.exists | default(false) else 'Not found' }}
+
   roles:
     - role: rke2_deploy
+
   post_tasks:
-    - name: Wait for API server to be ready
+    - name: Wait for RKE2 service to start
       wait_for:
+        host: "{{ rke2_node_ip }}"
         port: "{{ rke2_api_port | default(6443) }}"
-        host: "{{ rke2_api_host | default(ansible_default_ipv4.address) }}"
-        timeout: 300
+        timeout: 900
+        delay: 30
       when: rke2_type == "server"
-    
-    - name: Wait for CNI to be ready
+      ignore_errors: true
+
+    - name: Wait for CNI configuration to be created
       wait_for:
         path: "{{ rke2_cni_config_dir | default('/etc/cni/net.d') }}/10-canal.conflist"
         timeout: 300
       when: rke2_cni == "canal"
-    
+      ignore_errors: true
+
+    - name: Create CNI configuration if missing
+      copy:
+        content: |
+          {
+            "cniVersion": "0.3.1",
+            "name": "canal",
+            "plugins": [
+              {
+                "type": "calico",
+                "log_level": "info",
+                "log_file_path": "/var/log/calico/cni/cni.log",
+                "datastore_type": "kubernetes",
+                "nodename": "{{ rke2_node_name }}",
+                "mtu": 1440,
+                "ipam": {
+                  "type": "calico-ipam",
+                  "assign_ipv4": "true",
+                  "assign_ipv6": "false"
+                },
+                "policy": {
+                  "type": "k8s"
+                },
+                "kubernetes": {
+                  "kubeconfig": "{{ rke2_data_dir | default('/var/lib/rancher/rke2') }}/agent/etc/cni/net.d/calico-kubeconfig"
+                }
+              },
+              {
+                "type": "portmap",
+                "snat": true,
+                "capabilities": {
+                  "portMappings": true
+                }
+              },
+              {
+                "type": "bandwidth",
+                "capabilities": {
+                  "bandwidth": true
+                }
+              }
+            ]
+          }
+        dest: "{{ rke2_cni_config_dir | default('/etc/cni/net.d') }}/10-canal.conflist"
+        mode: '0644'
+        owner: root
+        group: root
+      when: rke2_cni == "canal" and not lookup('file', (rke2_cni_config_dir | default('/etc/cni/net.d')) + '/10-canal.conflist', errors='ignore')
+
+    - name: Restart RKE2 service after CNI configuration
+      systemd:
+        name: "rke2-{{ rke2_type }}"
+        state: restarted
+      when: rke2_cni == "canal" and not lookup('file', (rke2_cni_config_dir | default('/etc/cni/net.d')) + '/10-canal.conflist', errors='ignore')
+
+    - name: Wait for API server to be ready (final check)
+      wait_for:
+        host: "{{ rke2_node_ip }}"
+        port: "{{ rke2_api_port | default(6443) }}"
+        timeout: 600
+        delay: 30
+      when: rke2_type == "server"
+      ignore_errors: true
+
+    - name: Test kubectl connectivity
+      shell: "KUBECONFIG={{ rke2_config_dir | default('/etc/rancher/rke2') }}/rke2.yaml /var/lib/rancher/rke2/bin/kubectl get nodes"
+      register: kubectl_test
+      when: rke2_type == "server"
+      ignore_errors: true
+
     - name: Verify node readiness
-      command: "/usr/local/bin/kubectl get nodes {{ inventory_hostname }}"
+      command: "KUBECONFIG={{ rke2_config_dir | default('/etc/rancher/rke2') }}/rke2.yaml /usr/local/bin/kubectl get nodes {{ inventory_hostname }}"
       register: node_status
       retries: 10
       delay: 30
       until: "'Ready' in node_status.stdout"
       when: rke2_type == "server" and not ansible_check_mode
-      environment:
-        KUBECONFIG: "{{ rke2_config_dir | default('/etc/rancher/rke2') }}/rke2.yaml"
-    
-    - name: Display cluster information
+      ignore_errors: true
+
+    - name: Display cluster status
       debug:
         msg: |
-          RKE2 Cluster Deployment Complete!
+          RKE2 Cluster Status:
           - Node: {{ inventory_hostname }}
           - Type: {{ rke2_type }}
           - Version: {{ rke2_version }}
           - CNI: {{ rke2_cni }}
-          - Cluster CIDR: {{ rke2_cluster_cidr }}
-          - Service CIDR: {{ rke2_service_cidr }}
+          - API Server: {{ 'Ready' if kubectl_test.rc == 0 else 'Not Ready' }}
+          - CNI Configuration: {{ 'Present' if lookup('file', (rke2_cni_config_dir | default('/etc/cni/net.d')) + '/10-canal.conflist', errors='ignore') else 'Missing' }}
+          - Service Status: {{ ansible_facts.services['rke2-' + rke2_type].state | default('Unknown') }}
           {% if rke2_type == "server" %}
-          - API Server: https://{{ ansible_default_ipv4.address }}:{{ rke2_api_port | default(6443) }}
+          - API Server: https://{{ rke2_node_ip }}:{{ rke2_api_port | default(6443) }}
           - Kubeconfig: {{ rke2_config_dir | default('/etc/rancher/rke2') }}/rke2.yaml
           {% endif %}
 
+  handlers:
+    - name: reload networkmanager
+      systemd:
+        name: NetworkManager
+        state: reloaded

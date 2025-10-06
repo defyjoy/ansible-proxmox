@@ -14,13 +14,12 @@ rke2_server_args:
   - "--cluster-cidr={{ rke2_cluster_cidr }}"
   - "--service-cidr={{ rke2_service_cidr }}"
   - "--cluster-dns={{ rke2_cluster_dns }}"
-{% for component in rke2_disable_components %}
-  - "--disable={{ component }}"
-{% endfor %}
   - "--kube-apiserver-arg=audit-log-maxage=30"
   - "--kube-apiserver-arg=audit-log-maxbackup=3"
   - "--kube-apiserver-arg=audit-log-maxsize=100"
   - "--kube-apiserver-arg=audit-log-path=/var/log/audit.log"
+
+# Disabled components will be handled in the template
 
 # etcd configuration
 etcd_data_dir: "/var/lib/rancher/rke2/server/db/etcd"

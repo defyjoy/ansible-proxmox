@@ -74,10 +74,19 @@ task cloudinit
 task provision
 ```
 
-### 5. Deploy RKE2 Cluster (Optional)
+### 5. Deploy RKE2 Cluster
 ```bash
-# Deploy RKE2 Kubernetes cluster
+# Standard deployment
 ansible-playbook -i inventory/hosts.yml playbooks/deploy-rke2.yml --ask-vault-pass
+
+# Clean deployment (fixes corruption issues)
+ansible-playbook -i inventory/hosts.yml playbooks/deploy-rke2.yml -e "cleanup_existing=true" --ask-vault-pass
+```
+
+Or using Task:
+```bash
+task deploy        # Standard deployment
+task deploy-clean  # Clean deployment (fixes issues)
 ```
 
 ### 6. Destroy the Cluster (When Needed)

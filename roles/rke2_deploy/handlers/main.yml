@@ -21,3 +21,8 @@
     state: started
   when: rke2_type is defined
 
+- name: reload networkmanager
+  systemd:
+    name: NetworkManager
+    state: reloaded
+

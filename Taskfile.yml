@@ -20,7 +20,8 @@ tasks:
         echo "📦 Deployment Commands:"
         echo "  task setup-template   # Setup Ubuntu Cloud-Init template"
         echo "  task provision        # Provision VMs in Proxmox"
-        echo "  task deploy           # Deploy RKE2 cluster"
+        echo "  task deploy           # Deploy RKE2 cluster (standard)"
+        echo "  task deploy-clean     # Deploy RKE2 cluster with cleanup (fixes issues)"
         echo "  task deploy-cluster   # Deploy complete RKE2 cluster (template + provision + deploy)"
         echo "  task full-deploy      # Provision VMs and deploy cluster"
         echo ""
@@ -78,9 +79,14 @@ tasks:
       - ansible-playbook -i inventory/hosts.yml playbooks/deploy-rke2-cluster.yml --ask-vault-password
 
   deploy:
-    desc: ⚙️  Deploy RKE2 cluster
+    desc: ⚙️  Deploy RKE2 cluster (standard deployment)
     cmds:
       - ansible-playbook -i inventory/hosts.yml playbooks/deploy-rke2.yml --ask-vault-pass
+
+  deploy-clean:
+    desc: 🧹 Deploy RKE2 cluster with cleanup (fixes corruption issues)
+    cmds:
+      - ansible-playbook -i inventory/hosts.yml playbooks/deploy-rke2.yml -e "cleanup_existing=true" --ask-vault-pass
 
   full-deploy:
     desc: 🎯 Provision VMs and deploy cluster
@@ -109,9 +115,10 @@ tasks:
       - ansible-playbook -i inventory/hosts.yml playbooks/debug-cluster.yml --ask-vault-pass
 
   fix:
-    desc: 🔧 Fix common cluster issues
+    desc: 🔧 Fix common cluster issues (use deploy-clean instead)
     cmds:
-      - ansible-playbook -i inventory/hosts.yml playbooks/fix-cluster-issues.yml --ask-vault-pass
+      - echo "Use 'task deploy-clean' to fix cluster issues with cleanup"
+      - ansible-playbook -i inventory/hosts.yml playbooks/deploy-rke2.yml -e "cleanup_existing=true" --ask-vault-pass
 
   # 🔥 DESTRUCTION COMMANDS 🔥
   destroy-all:

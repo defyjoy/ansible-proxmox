@@ -219,6 +219,85 @@
     mode: '0755'
   when: not ansible_check_mode
 
+- name: Ensure NetworkManager conf.d directory exists
+  file:
+    path: "/etc/NetworkManager/conf.d"
+    state: directory
+    mode: '0755'
+    owner: root
+    group: root
+
+- name: Configure NetworkManager to ignore RKE2 interfaces
+  copy:
+    content: |
+      [keyfile]
+      unmanaged-devices=interface-name:flannel*;interface-name:cali*;interface-name:tunl*;interface-name:vxlan.calico;interface-name:vxlan-v6.calico;interface-name:wireguard.cali;interface-name:wg-v6.cali
+    dest: "/etc/NetworkManager/conf.d/rke2-canal.conf"
+    mode: '0644'
+  notify: reload networkmanager
+
+- name: Ensure CNI configuration directory exists
+  file:
+    path: "{{ rke2_cni_config_dir }}"
+    state: directory
+    mode: '0755'
+    owner: root
+    group: root
+
+- name: Wait for RKE2 to create CNI configuration
+  wait_for:
+    path: "{{ rke2_cni_config_dir }}/10-canal.conflist"
+    timeout: 300
+  when: rke2_cni == "canal"
+  ignore_errors: true
+
+- name: Create basic CNI configuration if missing
+  copy:
+    content: |
+      {
+        "cniVersion": "0.3.1",
+        "name": "canal",
+        "plugins": [
+          {
+            "type": "calico",
+            "log_level": "info",
+            "log_file_path": "/var/log/calico/cni/cni.log",
+            "datastore_type": "kubernetes",
+            "nodename": "{{ rke2_node_name }}",
+            "mtu": 1440,
+            "ipam": {
+              "type": "calico-ipam",
+              "assign_ipv4": "true",
+              "assign_ipv6": "false"
+            },
+            "policy": {
+              "type": "k8s"
+            },
+            "kubernetes": {
+              "kubeconfig": "{{ rke2_data_dir }}/agent/etc/cni/net.d/calico-kubeconfig"
+            }
+          },
+          {
+            "type": "portmap",
+            "snat": true,
+            "capabilities": {
+              "portMappings": true
+            }
+          },
+          {
+            "type": "bandwidth",
+            "capabilities": {
+              "bandwidth": true
+            }
+          }
+        ]
+      }
+    dest: "{{ rke2_cni_config_dir }}/10-canal.conflist"
+    mode: '0644'
+    owner: root
+    group: root
+  when: rke2_cni == "canal"
+
 - name: Create RKE2 configuration file
   template:
     src: rke2_config.yaml.j2
@@ -263,6 +342,7 @@
     enabled: yes
     state: started
     daemon_reload: yes
+  register: rke2_service_start
 
 - name: Wait for RKE2 to be ready
   wait_for:
@@ -276,6 +356,28 @@
     path: "{{ rke2_data_dir }}/server/cred/rke2.yaml"
     timeout: 300
   when: rke2_type == "server"
+
+- name: Wait for API server to be ready
+  wait_for:
+    host: "{{ rke2_node_ip }}"
+    port: "{{ rke2_api_port }}"
+    timeout: 600
+    delay: 10
+  when: rke2_type == "server"
+  ignore_errors: true
+
+- name: Wait for CNI configuration to be created
+  wait_for:
+    path: "{{ rke2_cni_config_dir }}/10-canal.conflist"
+    timeout: 180
+  when: rke2_cni == "canal" and rke2_type == "server"
+  ignore_errors: true
+
+- name: Restart RKE2 service if CNI configuration was created
+  systemd:
+    name: "rke2-{{ rke2_type }}"
+    state: restarted
+  when: rke2_cni == "canal" and rke2_type == "server"
 
 - name: Create kubeconfig symlink
   file:

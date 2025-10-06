@@ -158,16 +158,7 @@
       run_once: true
 
     - name: Stop all VMs
-      proxmox_kvm:
-        api_host: "{{ proxmox_api_host }}"
-        api_user: "{{ proxmox_api_user }}"
-        api_password: "{{ vault_proxmox_password }}"
-        validate_certs: "{{ proxmox_validate_certs }}"
-        node: "{{ proxmox_node }}"
-        vmid: "{{ item.vmid }}"
-        state: stopped
-        force: true
-        timeout: 60
+      shell: qm stop {{ item.vmid }}
       loop: "{{ all_vm_configs }}"
       loop_control:
         label: "Stopping {{ item.name }} ({{ item.vmid }})"
@@ -175,15 +166,7 @@
       when: destroy_vms | default(true)
 
     - name: Delete all VMs
-      proxmox_kvm:
-        api_host: "{{ proxmox_api_host }}"
-        api_user: "{{ proxmox_api_user }}"
-        api_password: "{{ vault_proxmox_password }}"
-        validate_certs: "{{ proxmox_validate_certs }}"
-        node: "{{ proxmox_node }}"
-        vmid: "{{ item.vmid }}"
-        state: absent
-        timeout: 120
+      shell: qm destroy {{ item.vmid }}
       loop: "{{ all_vm_configs }}"
       loop_control:
         label: "Deleting {{ item.name }} ({{ item.vmid }})"

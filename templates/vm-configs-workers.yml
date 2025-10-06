@@ -1,0 +1,12 @@
+---
+# VM Configuration for Workers (extracted from group_vars)
+vm_configs:
+  - name: "rke2-worker-01"
+    vmid: 110
+    ip: "192.168.68.110"
+  - name: "rke2-worker-02"
+    vmid: 111
+    ip: "192.168.68.111"
+  - name: "rke2-worker-03"
+    vmid: 112
+    ip: "192.168.68.112"

@@ -60,15 +60,27 @@
         state: present
         update_cache: true
 
-    - name: Load VM config files
-      set_fact:
-        rke2_masters_vars: "{{ lookup('file', playbook_dir + '/../group_vars/rke2_masters.yml') | from_yaml }}"
-        rke2_workers_vars: "{{ lookup('file', playbook_dir + '/../group_vars/rke2_workers.yml') | from_yaml }}"
+    - name: Load masters VM configs
+      include_vars: "../templates/vm-configs-masters.yml"
       run_once: true
 
-    - name: Build list of all VM configs
+    - name: Store masters VM configs
       set_fact:
-        all_vm_configs: "{{ (rke2_masters_vars.vm_configs | default([])) + (rke2_workers_vars.vm_configs | default([])) }}"
+        masters_vm_configs: "{{ vm_configs | default([]) }}"
+      run_once: true
+
+    - name: Load workers VM configs
+      include_vars: "../templates/vm-configs-workers.yml"
+      run_once: true
+
+    - name: Store workers VM configs
+      set_fact:
+        workers_vm_configs: "{{ vm_configs | default([]) }}"
+      run_once: true
+
+    - name: Combine all VM configs
+      set_fact:
+        all_vm_configs: "{{ (masters_vm_configs | default([])) + (workers_vm_configs | default([])) }}"
       run_once: true
 
     - name: Display VMs to be destroyed
@@ -81,13 +93,7 @@
       run_once: true
 
     - name: Check VM status before destruction
-      proxmox_kvm_info:
-        api_host: "{{ proxmox_api_host }}"
-        api_user: "{{ proxmox_api_user }}"
-        api_password: "{{ vault_proxmox_password }}"
-        validate_certs: "{{ proxmox_validate_certs }}"
-        node: "{{ proxmox_node }}"
-        vmid: "{{ item.vmid }}"
+      shell: qm status {{ item.vmid }}
       loop: "{{ all_vm_configs }}"
       register: vm_status_before
       ignore_errors: true
@@ -97,26 +103,17 @@
         msg: |
           VM Status Before Destruction:
           {% for vm in all_vm_configs %}
-          - {{ vm.name }} ({{ vm.vmid }}): {{ vm_status_before.results | selectattr('item.vmid', 'equalto', vm.vmid) | map(attribute='ansible_facts.proxmox_kvm_info.status') | first | default('NOT FOUND') }}
+          - {{ vm.name }} ({{ vm.vmid }}): {{ vm_status_before.results | selectattr('item.vmid', 'equalto', vm.vmid) | map(attribute='stdout') | first | default('NOT FOUND') }}
           {% endfor %}
       run_once: true
 
     - name: Stop running VMs
-      proxmox_kvm:
-        api_host: "{{ proxmox_api_host }}"
-        api_user: "{{ proxmox_api_user }}"
-        api_password: "{{ vault_proxmox_password }}"
-        validate_certs: "{{ proxmox_validate_certs }}"
-        node: "{{ proxmox_node }}"
-        vmid: "{{ item.vmid }}"
-        state: stopped
-        force: true
-        timeout: 60
+      shell: qm stop {{ item.vmid }}
       loop: "{{ all_vm_configs }}"
       loop_control:
         label: "Stopping {{ item.name }} ({{ item.vmid }})"
       ignore_errors: true
-      when: vm_status_before.results | selectattr('item.vmid', 'equalto', item.vmid) | map(attribute='ansible_facts.proxmox_kvm_info.status') | first | default('') == 'running'
+      when: "'running' in (vm_status_before.results | selectattr('item.vmid', 'equalto', item.vmid) | map(attribute='stdout') | first | default(''))"
 
     - name: Wait for VMs to stop
       pause:
@@ -124,28 +121,14 @@
       run_once: true
 
     - name: Delete VMs
-      proxmox_kvm:
-        api_host: "{{ proxmox_api_host }}"
-        api_user: "{{ proxmox_api_user }}"
-        api_password: "{{ vault_proxmox_password }}"
-        validate_certs: "{{ proxmox_validate_certs }}"
-        node: "{{ proxmox_node }}"
-        vmid: "{{ item.vmid }}"
-        state: absent
-        timeout: 120
+      shell: qm destroy {{ item.vmid }}
       loop: "{{ all_vm_configs }}"
       loop_control:
         label: "Deleting {{ item.name }} ({{ item.vmid }})"
       register: vm_deletion_results
 
     - name: Verify VM deletion
-      proxmox_kvm_info:
-        api_host: "{{ proxmox_api_host }}"
-        api_user: "{{ proxmox_api_user }}"
-        api_password: "{{ vault_proxmox_password }}"
-        validate_certs: "{{ proxmox_validate_certs }}"
-        node: "{{ proxmox_node }}"
-        vmid: "{{ item.vmid }}"
+      shell: qm status {{ item.vmid }}
       loop: "{{ all_vm_configs }}"
       register: vm_status_after
       ignore_errors: true
@@ -164,7 +147,7 @@
         msg: |
           VM Verification Results:
           {% for vm in all_vm_configs %}
-          - {{ vm.name }} ({{ vm.vmid }}): {{ 'DELETED' if vm_status_after.results | selectattr('item.vmid', 'equalto', vm.vmid) | first is undefined else 'STILL EXISTS' }}
+          - {{ vm.name }} ({{ vm.vmid }}): {{ 'DELETED' if vm_status_after.results | selectattr('item.vmid', 'equalto', vm.vmid) | map(attribute='rc') | first | default(0) != 0 else 'STILL EXISTS' }}
           {% endfor %}
       run_once: true
 
