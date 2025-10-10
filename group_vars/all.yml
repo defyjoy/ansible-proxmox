@@ -5,10 +5,12 @@
 proxmox_api_host: "192.168.68.65"
 proxmox_api_port: 8006
 proxmox_api_user: "root@pam"
+proxmox_password: "CHANGE_ME" # Set this to your Proxmox root password
 proxmox_validate_certs: false
 proxmox_storage: "local"
 proxmox_network_bridge: "vmbr0"
 proxmox_template: "1000"
+proxmox_node: "pve-01"
 
 # VM Configuration
 vm_memory: 4096
@@ -19,56 +21,43 @@ vm_network_gateway: "192.168.68.1"
 vm_network_dns: "8.8.8.8"
 
 # VM Recreation Configuration
-recreate_vms: false  # Set to true to destroy and recreate existing VMs
+recreate_vms: false # Set to true to destroy and recreate existing VMs
 
-# RKE2 Configuration
-rke2_version: "v1.34.1+rke2r1"
-rke2_cluster_cidr: "10.42.0.0/16"
-rke2_service_cidr: "10.43.0.0/16"
-rke2_cluster_dns: "10.43.0.10"
-rke2_disable_components: "rke2-ingress-nginx"
-# Use canal CNI for better stability
-rke2_cni: [canal]
+# RKE2 Configuration (lablabs.rke2 role)
+rke2_version: v1.34.1+rke2r1
+rke2_ha_mode: true
+rke2_ha_mode_keepalived: false # We don't need keepalived, using direct IP
+rke2_api_ip: "192.168.68.100" # First master IP
+rke2_download_kubeconf: true
+rke2_download_kubeconf_path: "{{ playbook_dir }}"
+rke2_cluster_group_name: k8s_cluster
+rke2_servers_group_name: masters
+rke2_agents_group_name: workers
 
-# Security Configuration
+# CNI Configuration
+rke2_cni:
+  - canal
+
+# Cluster CIDR
+rke2_cluster_cidr:
+  - 10.42.0.0/16
+
+# Service CIDR
+rke2_service_cidr:
+  - 10.43.0.0/16
+
+# Disable components
+rke2_disable: []
+
+# Server node taints (optional - uncomment to taint masters)
+# rke2_server_node_taints:
+#   - 'CriticalAddonsOnly=true:NoExecute'
+
+# Token for cluster
+rke2_token: "K10a8f3e9c2b7d4e1f6a9c3b8d5e2f7a0b4c9d6e3f8a1b5c0d7e4f9a2b6c3d8e5f1a"
+
+# SELinux
 rke2_selinux: false
-rke2_audit_policy: false
-rke2_encrypt_secrets: true
 
-# Network Configuration
-cluster_domain: "rke2.local"
-api_server_port: 6443
-
-# Container Runtime Configuration
-container_runtime: "containerd"
-containerd_version: "1.7.6"
-
-# System Configuration
-timezone: "UTC"
-ntp_servers:
-  - "pool.ntp.org"
-  - "time.google.com"
-
-# Firewall Configuration
-firewall_enabled: true
-firewall_allow_ports:
-  - "22/tcp"      # SSH
-  - "80/tcp"      # HTTP
-  - "443/tcp"     # HTTPS
-  - "6443/tcp"    # Kubernetes API
-  - "2379-2380/tcp"  # etcd
-  - "10250/tcp"   # Kubelet
-  - "10251/tcp"   # kube-scheduler
-  - "10252/tcp"   # kube-controller-manager
-  - "10255/tcp"   # Read-only Kubelet
-  - "30000-32767/tcp"  # NodePort services
-
-# Monitoring Configuration
-monitoring_enabled: true
-prometheus_enabled: true
-grafana_enabled: true
-
-# Logging Configuration
-logging_enabled: true
-log_level: "info"
-log_retention_days: 30
+# Debug mode
+rke2_debug: false

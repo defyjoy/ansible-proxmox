@@ -3,7 +3,6 @@
   hosts: proxmox
   gather_facts: false
   vars_files:
-    - ../vault.yml
     - ../group_vars/all.yml
     - ../group_vars/proxmox.yml
   tasks:
@@ -85,7 +84,6 @@
   hosts: proxmox
   gather_facts: true
   vars_files:
-    - ../vault.yml
     - ../group_vars/all.yml
     - ../group_vars/proxmox.yml
 
@@ -132,7 +130,6 @@
   gather_facts: false
   strategy: free
   vars_files:
-    - ../vault.yml
     - ../group_vars/all.yml
     - ../group_vars/proxmox.yml
   tasks:
@@ -154,7 +151,6 @@
   gather_facts: false
   strategy: free
   vars_files:
-    - ../vault.yml
     - ../group_vars/all.yml
     - ../group_vars/proxmox.yml
   tasks:
@@ -175,7 +171,6 @@
   hosts: rke2_cluster
   gather_facts: true
   vars_files:
-    - ../vault.yml
     - ../group_vars/all.yml
   tasks:
     - name: Wait for VMs to be ready
@@ -240,7 +235,6 @@
   hosts: localhost
   gather_facts: false
   vars_files:
-    - ../vault.yml
     - ../group_vars/all.yml
   tasks:
     - name: Collect all VM information

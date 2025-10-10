@@ -2,6 +2,7 @@
 *.retry
 .vault_pass
 ansible.cfg.bak
+roles/lablabs.rke2/
 
 # SSH Keys
 *.pem

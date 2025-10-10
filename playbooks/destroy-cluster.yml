@@ -37,7 +37,6 @@
   hosts: proxmox
   gather_facts: false
   vars_files:
-    - ../vault.yml
     - ../group_vars/all.yml
     - ../group_vars/proxmox.yml
 
@@ -104,7 +103,7 @@
       proxmox_kvm:
         api_host: "{{ proxmox_api_host }}"
         api_user: "{{ proxmox_api_user }}"
-        api_password: "{{ vault_proxmox_password }}"
+        api_password: "{{ proxmox_password }}"
         validate_certs: "{{ proxmox_validate_certs }}"
         node: "{{ proxmox_node }}"
         vmid: "{{ item.vmid }}"
@@ -120,7 +119,7 @@
       proxmox_kvm:
         api_host: "{{ proxmox_api_host }}"
         api_user: "{{ proxmox_api_user }}"
-        api_password: "{{ vault_proxmox_password }}"
+        api_password: "{{ proxmox_password }}"
         validate_certs: "{{ proxmox_validate_certs }}"
         node: "{{ proxmox_node }}"
         vmid: "{{ item.vmid }}"

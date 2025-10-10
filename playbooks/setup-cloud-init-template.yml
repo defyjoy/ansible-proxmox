@@ -2,8 +2,6 @@
 - name: Setup Ubuntu Cloud-Init Template for RKE2
   hosts: proxmox
   gather_facts: false
-  vars_files:
-    - ../vault.yml
   vars:
     template_vmid: 9000
     template_name: "ubuntu-22.04-rke2-template"

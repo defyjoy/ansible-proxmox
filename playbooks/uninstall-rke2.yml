@@ -4,7 +4,6 @@
   become: true
   gather_facts: true
   vars_files:
-    - ../vault.yml
     - ../group_vars/all.yml
     - ../group_vars/rke2_uninstall.yml
   vars:
