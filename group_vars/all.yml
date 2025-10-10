@@ -5,12 +5,15 @@
 proxmox_api_host: "192.168.68.65"
 proxmox_api_port: 8006
 proxmox_api_user: "root@pam"
-proxmox_password: "CHANGE_ME" # Set this to your Proxmox root password
+proxmox_password: "Joydeep@1985" # Set this to your Proxmox root password
 proxmox_validate_certs: false
 proxmox_storage: "local"
 proxmox_network_bridge: "vmbr0"
 proxmox_template: "1000"
 proxmox_node: "pve-01"
+
+# VM Configuration
+ubuntu_password: "ubuntu" # Default password for cloud-init VMs
 
 # VM Configuration
 vm_memory: 4096

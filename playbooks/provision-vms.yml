@@ -100,23 +100,21 @@
       debug:
         msg: "Connected to Proxmox at {{ proxmox_api_host }}:{{ proxmox_api_port }}"
 
-    - name: Load rke2_masters group vars
-      include_vars:
-        file: "{{ playbook_dir }}/../group_vars/rke2_masters.yml"
-        name: rke2_masters_vars
+    - name: Load rke2_masters VM configs only
+      set_fact:
+        masters_raw: "{{ lookup('file', playbook_dir + '/../group_vars/rke2_masters.yml') | from_yaml }}"
       run_once: true
 
-    - name: Load rke2_workers group vars
-      include_vars:
-        file: "{{ playbook_dir }}/../group_vars/rke2_workers.yml"
-        name: rke2_workers_vars
+    - name: Load rke2_workers VM configs only
+      set_fact:
+        workers_raw: "{{ lookup('file', playbook_dir + '/../group_vars/rke2_workers.yml') | from_yaml }}"
       run_once: true
 
     - name: Build VM configurations from group_vars
       set_fact:
         vm_configs:
-          masters: "{{ (rke2_masters_vars.vm_configs | default([])) | map('combine', {'memory': vm_memory, 'cores': vm_cores, 'disk_size': vm_disk_size}) | list }}"
-          workers: "{{ (rke2_workers_vars.vm_configs | default([])) | map('combine', {'memory': vm_memory, 'cores': vm_cores, 'disk_size': vm_disk_size}) | list }}"
+          masters: "{{ (masters_raw.vm_configs | default([])) | map('combine', {'memory': masters_raw.vm_memory, 'cores': masters_raw.vm_cores, 'disk_size': masters_raw.vm_disk_size}) | list }}"
+          workers: "{{ (workers_raw.vm_configs | default([])) | map('combine', {'memory': workers_raw.vm_memory, 'cores': workers_raw.vm_cores, 'disk_size': workers_raw.vm_disk_size}) | list }}"
 
     - name: Use provisioning role to queue hosts
       import_role:
@@ -277,7 +275,7 @@
           CLUSTER ENDPOINTS:
           {% for vm in all_vm_info %}
           {% if vm.rke2_type == 'server' %}
-          - {{ vm.hostname }}: https://{{ vm.ip }}:{{ api_server_port }}
+          - {{ vm.hostname }}: https://{{ vm.ip }}:6443
           {% endif %}
           {% endfor %}
           

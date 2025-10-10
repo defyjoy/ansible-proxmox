@@ -66,27 +66,27 @@ tasks:
   setup-template:
     desc: 📋 Setup Ubuntu Cloud-Init template
     cmds:
-      - ansible-playbook -i inventory/hosts.yml playbooks/setup-cloud-init-template.yml --ask-vault-password
+      - ansible-playbook -i inventory/hosts.yml playbooks/setup-cloud-init-template.yml
 
   provision:
     desc: 🖥️  Provision VMs in Proxmox
     cmds:
-      - ansible-playbook -i inventory/hosts.yml playbooks/provision-vms.yml --ask-vault-password
+      - ansible-playbook -i inventory/hosts.yml playbooks/provision-vms.yml
 
   deploy-cluster:
     desc: 🚀 Deploy complete RKE2 cluster (template + provision + deploy)
     cmds:
-      - ansible-playbook -i inventory/hosts.yml playbooks/deploy-rke2-cluster.yml --ask-vault-password
+      - ansible-playbook -i inventory/hosts.yml playbooks/deploy-rke2-cluster.yml
 
   deploy:
     desc: ⚙️  Deploy RKE2 cluster (standard deployment)
     cmds:
-      - ansible-playbook -i inventory/hosts.yml playbooks/deploy-rke2.yml --ask-vault-pass
+      - ansible-playbook -i inventory/hosts.yml playbooks/deploy-rke2.yml
 
   deploy-clean:
     desc: 🧹 Deploy RKE2 cluster with cleanup (fixes corruption issues)
     cmds:
-      - ansible-playbook -i inventory/hosts.yml playbooks/deploy-rke2.yml -e "cleanup_existing=true" --ask-vault-pass
+      - ansible-playbook -i inventory/hosts.yml playbooks/deploy-rke2.yml -e "cleanup_existing=true"
 
   full-deploy:
     desc: 🎯 Provision VMs and deploy cluster
@@ -97,55 +97,55 @@ tasks:
   status:
     desc: 📊 Check cluster status
     cmds:
-      - ansible rke2_masters -i inventory/hosts.yml -m shell -a "kubectl get nodes" --ask-vault-pass
+      - ansible rke2_masters -i inventory/hosts.yml -m shell -a "kubectl get nodes"
 
   test:
     desc: 🧪 Test cluster connectivity
     cmds:
-      - ansible rke2_masters -i inventory/hosts.yml -m shell -a "kubectl get pods --all-namespaces" --ask-vault-pass
+      - ansible rke2_masters -i inventory/hosts.yml -m shell -a "kubectl get pods --all-namespaces"
 
   backup:
     desc: 💾 Create etcd backup
     cmds:
-      - ansible rke2_masters -i inventory/hosts.yml -m shell -a "sudo rke2 etcd-snapshot save --name backup-$(date +%Y%m%d-%H%M%S)" --ask-vault-pass
+      - ansible rke2_masters -i inventory/hosts.yml -m shell -a "sudo rke2 etcd-snapshot save --name backup-$(date +%Y%m%d-%H%M%S)"
 
   debug:
     desc: 🐛 Debug cluster issues
     cmds:
-      - ansible-playbook -i inventory/hosts.yml playbooks/debug-cluster.yml --ask-vault-pass
+      - ansible-playbook -i inventory/hosts.yml playbooks/debug-cluster.yml
 
   fix:
     desc: 🔧 Fix common cluster issues (use deploy-clean instead)
     cmds:
       - echo "Use 'task deploy-clean' to fix cluster issues with cleanup"
-      - ansible-playbook -i inventory/hosts.yml playbooks/deploy-rke2.yml -e "cleanup_existing=true" --ask-vault-pass
+      - ansible-playbook -i inventory/hosts.yml playbooks/deploy-rke2.yml -e "cleanup_existing=true"
 
   # 🔥 DESTRUCTION COMMANDS 🔥
   destroy-all:
     desc: 💥 Complete cluster destruction (VMs + RKE2) - INTERACTIVE
     cmds:
-      - ansible-playbook -i inventory/hosts.yml playbooks/destroy-everything.yml --ask-vault-pass
+      - ansible-playbook -i inventory/hosts.yml playbooks/destroy-everything.yml
 
   destroy-vms:
     desc: 🖥️💥 Destroy VMs only (keep RKE2) - INTERACTIVE
     cmds:
-      - ansible-playbook -i inventory/hosts.yml playbooks/destroy-vms-only.yml --ask-vault-pass
+      - ansible-playbook -i inventory/hosts.yml playbooks/destroy-vms-only.yml
 
   destroy-rke2:
     desc: ⚙️💥 Uninstall RKE2 only (keep VMs) - INTERACTIVE
     cmds:
-      - ansible-playbook -i inventory/hosts.yml playbooks/uninstall-rke2.yml --ask-vault-pass
+      - ansible-playbook -i inventory/hosts.yml playbooks/uninstall-rke2.yml
 
   destroy-legacy:
     desc: 🗑️ Legacy VM destruction - INTERACTIVE
     cmds:
-      - ansible-playbook -i inventory/hosts.yml playbooks/destroy-cluster.yml --ask-vault-pass
+      - ansible-playbook -i inventory/hosts.yml playbooks/destroy-cluster.yml
 
   destroy-force:
     desc: ⚠️💥 Force complete destruction (NO CONFIRMATIONS) - DANGEROUS!
     cmds:
       - echo 'WARNING - This will destroy everything without confirmations!'
-      - ansible-playbook -i inventory/hosts.yml playbooks/destroy-everything.yml -e "destroy_force=true" --ask-vault-pass
+      - ansible-playbook -i inventory/hosts.yml playbooks/destroy-everything.yml -e "destroy_force=true"
 
   clean:
     desc: 🧹 Run cleanup script
@@ -156,20 +156,20 @@ tasks:
     desc: 🧹⚙️ Clean RKE2 cluster only (legacy - use destroy-rke2 instead)
     cmds:
       - echo 'WARNING - Consider using task destroy-rke2 instead for safer cleanup'
-      - ansible rke2_cluster -i inventory/hosts.yml -m systemd -a "name=rke2-server state=stopped enabled=no" --ask-vault-pass || true
-      - ansible rke2_cluster -i inventory/hosts.yml -m systemd -a "name=rke2-agent state=stopped enabled=no" --ask-vault-pass || true
-      - ansible rke2_cluster -i inventory/hosts.yml -m shell -a "rm -rf /var/lib/rancher/rke2 /etc/rancher/rke2 /usr/local/bin/rke2 /usr/local/bin/kubectl" --ask-vault-pass || true
+      - ansible rke2_cluster -i inventory/hosts.yml -m systemd -a "name=rke2-server state=stopped enabled=no" || true
+      - ansible rke2_cluster -i inventory/hosts.yml -m systemd -a "name=rke2-agent state=stopped enabled=no" || true
+      - ansible rke2_cluster -i inventory/hosts.yml -m shell -a "rm -rf /var/lib/rancher/rke2 /etc/rancher/rke2 /usr/local/bin/rke2 /usr/local/bin/kubectl" || true
 
   clean-vms:
     desc: 🧹🖥️ Clean VMs only (legacy - use destroy-vms instead)
     cmds:
       - echo 'WARNING - Consider using task destroy-vms instead for safer VM destruction'
-      - ansible proxmox -i inventory/hosts.yml -m proxmox_kvm -a "vmid=100 state=absent" --ask-vault-pass || true
-      - ansible proxmox -i inventory/hosts.yml -m proxmox_kvm -a "vmid=101 state=absent" --ask-vault-pass || true
-      - ansible proxmox -i inventory/hosts.yml -m proxmox_kvm -a "vmid=102 state=absent" --ask-vault-pass || true
-      - ansible proxmox -i inventory/hosts.yml -m proxmox_kvm -a "vmid=110 state=absent" --ask-vault-pass || true
-      - ansible proxmox -i inventory/hosts.yml -m proxmox_kvm -a "vmid=111 state=absent" --ask-vault-pass || true
-      - ansible proxmox -i inventory/hosts.yml -m proxmox_kvm -a "vmid=112 state=absent" --ask-vault-pass || true
+      - ansible proxmox -i inventory/hosts.yml -m proxmox_kvm -a "vmid=100 state=absent" || true
+      - ansible proxmox -i inventory/hosts.yml -m proxmox_kvm -a "vmid=101 state=absent" || true
+      - ansible proxmox -i inventory/hosts.yml -m proxmox_kvm -a "vmid=102 state=absent" || true
+      - ansible proxmox -i inventory/hosts.yml -m proxmox_kvm -a "vmid=110 state=absent" || true
+      - ansible proxmox -i inventory/hosts.yml -m proxmox_kvm -a "vmid=111 state=absent" || true
+      - ansible proxmox -i inventory/hosts.yml -m proxmox_kvm -a "vmid=112 state=absent" || true
 
   vault-edit:
     desc: 🔐 Edit Ansible vault

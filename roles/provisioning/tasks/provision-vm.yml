@@ -3,7 +3,7 @@
   proxmox_kvm:
     api_host: "{{ proxmox_api_host }}"
     api_user: "{{ proxmox_api_user }}"
-    api_password: "{{ vault_proxmox_password }}"
+    api_password: "{{ proxmox_password }}"
     validate_certs: "{{ proxmox_validate_certs }}"
     node: "{{ proxmox_node }}"
     vmid: "{{ vm_config.vmid }}"
@@ -18,7 +18,7 @@
       proxmox_kvm:
         api_host: "{{ proxmox_api_host }}"
         api_user: "{{ proxmox_api_user }}"
-        api_password: "{{ vault_proxmox_password }}"
+        api_password: "{{ proxmox_password }}"
         validate_certs: "{{ proxmox_validate_certs }}"
         node: "{{ proxmox_node }}"
         vmid: "{{ vm_config.vmid }}"
@@ -39,7 +39,7 @@
       proxmox_kvm:
         api_host: "{{ proxmox_api_host }}"
         api_user: "{{ proxmox_api_user }}"
-        api_password: "{{ vault_proxmox_password }}"
+        api_password: "{{ proxmox_password }}"
         validate_certs: "{{ proxmox_validate_certs }}"
         node: "{{ proxmox_node }}"
         vmid: "{{ vm_config.vmid }}"
@@ -70,7 +70,7 @@
   proxmox_kvm:
     api_host: "{{ proxmox_api_host }}"
     api_user: "{{ proxmox_api_user }}"
-    api_password: "{{ vault_proxmox_password }}"
+    api_password: "{{ proxmox_password }}"
     validate_certs: "{{ proxmox_validate_certs }}"
     node: "{{ proxmox_node }}"
     vmid: "{{ vm_config.vmid }}"
@@ -81,7 +81,7 @@
     citype: nocloud
     ciupgrade: true
     ciuser: ubuntu
-    cipassword: "{{ vault_ubuntu_password | default('ubuntu') }}"
+    cipassword: "{{ ubuntu_password | default('ubuntu') }}"
     sshkeys: "{{ ssh_public_key_content }}"
     searchdomains: "{{ cluster_domain | default('rke2.local') }}"
     nameservers: "8.8.8.8 8.8.4.4"
@@ -94,7 +94,7 @@
   proxmox_kvm:
     api_host: "{{ proxmox_api_host }}"
     api_user: "{{ proxmox_api_user }}"
-    api_password: "{{ vault_proxmox_password }}"
+    api_password: "{{ proxmox_password }}"
     validate_certs: "{{ proxmox_validate_certs }}"
     node: "{{ proxmox_node }}"
     vmid: "{{ vm_config.vmid }}"
@@ -116,4 +116,3 @@
 - name: Display VM {{ vm_config.name }} information
   debug:
     msg: "VM {{ vm_config.name }} ({{ vm_config.ip }}) has been created and started successfully"
-
